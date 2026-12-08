@@ -360,87 +360,70 @@ static void drawCustomPlus(int x, int centerY, uint16_t color) {
   gfx.fillRect(x - 1, centerY - 5, 2, 11, color);
 }
 
-// =====================================================================
-// EDITABLE DASHBOARD LAYOUT
-// Change only this block to adjust displayed text and its appearance.
-//
-// Coordinates are in the logical 428x142 landscape canvas.
-// x = left edge for ALIGN_LEFT, center point for ALIGN_CENTER,
-//     right edge for ALIGN_RIGHT.
-// y = text baseline (not the top edge).
-// Font choices: &FreeSansBold9pt7b, &FreeSansBold12pt7b,
-//               &FreeSansBold18pt7b
-// Colors are RGB565. Examples: WHITE, 0xFFDF (warm white), 0x07FF (cyan).
-// =====================================================================
-
-enum TextAlign : uint8_t { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
-
-struct DashboardText {
-  const char *text;
-  const GFXfont *font;
-  uint16_t color;
-  int16_t x;
-  int16_t y;
-  TextAlign align;
-  bool addDegreeC;   // Draw a degree mark and C after the text.
+// ---------------------- Compact climate dashboard ----------------------
+// Demo snapshots are deliberately isolated here so the later MQTT handler can
+// replace these four values without changing any drawing code.
+struct ClimateSnapshot {
+  const char *temperature;
+  const char *humidity;
+  const char *absoluteHumidity;
+  const char *pressure;
 };
 
-// Edit the values below. Each row is independent.
-static const DashboardText DASHBOARD_TEXT[] = {
-  // Text             Font                    Color   X    Y    Align         °C
-  {"+22.2",           &FreeSansBold18pt7b,    WHITE,  74,  36,  ALIGN_LEFT,   true},
-  {"65% / 12.8 g/m3", &FreeSansBold12pt7b,    WHITE,  58,  72,  ALIGN_LEFT,   false},
-  {"760 mmHg",        &FreeSansBold12pt7b,    WHITE,  58, 108,  ALIGN_LEFT,   false},
-  {"+24.7",           &FreeSansBold12pt7b,    0xFFDF, 329,  72,  ALIGN_CENTER, true},
-  {"52% / 10.4",      &FreeSansBold12pt7b,    0xFFDF, 329, 108, ALIGN_CENTER, false},
-};
+static const ClimateSnapshot OUTDOOR_DEMO = {"+8.4", "78%", "6.6 g/m3", "748 mmHg"};
+static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3", "748 mmHg"};
 
-// Trend arrows are also independently positioned.
-static constexpr int16_t TEMP_ARROW_X = 177;
-static constexpr int16_t TEMP_ARROW_Y = 22;
-static constexpr int16_t PRESSURE_ARROW_X = 190;
-static constexpr int16_t PRESSURE_ARROW_Y = 101;
+static constexpr uint16_t NAVY = 0x0862;
+static constexpr uint16_t CARD = 0x10A4;
+static constexpr uint16_t LINE = 0x2945;
+static constexpr uint16_t MUTED = 0x9D15;
+static constexpr uint16_t MINT = 0x6F5A;
+static constexpr uint16_t AMBER = 0xFEA0;
 
-static void drawDashboardText(const DashboardText &item) {
-  gfx.setFont(item.font);
-  int16_t x1, y1;
-  uint16_t w, h;
-  gfx.getTextBounds(item.text, 0, 0, &x1, &y1, &w, &h);
-
-  int16_t cursorX = item.x;
-  if (item.align == ALIGN_CENTER) cursorX -= (int16_t)w / 2 + x1;
-  else if (item.align == ALIGN_RIGHT) cursorX -= (int16_t)w + x1;
-
-  gfx.setTextColor(item.color);
-  gfx.setCursor(cursorX, item.y);
-  gfx.print(item.text);
+static void drawMetricRow(int x, int y, const char *label,
+                          const char *value, uint16_t accent) {
+  drawText9(x, y, label, MUTED);
+  const TextMetrics m = measureText(value, &FreeSansBold9pt7b);
+  gfx.setFont(&FreeSansBold9pt7b);
+  gfx.setTextColor(WHITE);
+  gfx.setCursor(x + 178 - m.width, y);
+  gfx.print(value);
   gfx.setFont();
+  gfx.fillCircle(x - 7, y - 4, 2, accent);
+}
 
-  if (item.addDegreeC) {
-    // Degree mark and C inherit the configured text size and baseline.
-    const int16_t right = cursorX + x1 + (int16_t)w;
-    const int16_t fontSize = (item.font == &FreeSansBold18pt7b) ? 18 :
-                             (item.font == &FreeSansBold12pt7b) ? 12 : 9;
-    const int16_t radius = (fontSize >= 18) ? 4 : (fontSize >= 12 ? 3 : 2);
-    const int16_t degreeX = right + 5;
-    const int16_t degreeY = item.y - (fontSize >= 18 ? 16 : fontSize >= 12 ? 12 : 9);
-    gfx.drawCircle(degreeX, degreeY, radius, item.color);
+static void drawClimateCard(int x, const char *title,
+                            const ClimateSnapshot &data, uint16_t accent) {
+  constexpr int CARD_Y = 7;
+  constexpr int CARD_W = 198;
+  constexpr int CARD_H = 128;
+  gfx.fillRoundRect(x, CARD_Y, CARD_W, CARD_H, 10, CARD);
+  gfx.drawRoundRect(x, CARD_Y, CARD_W, CARD_H, 10, LINE);
+  gfx.fillRoundRect(x + 12, CARD_Y + 10, 4, 12, 2, accent);
+  drawText9(x + 23, CARD_Y + 21, title, WHITE);
 
-    gfx.setFont(item.font);
-    gfx.setTextColor(item.color);
-    gfx.setCursor(degreeX + radius + 4, item.y);
-    gfx.print("C");
-    gfx.setFont();
-  }
+  // Large, calm temperature readout with a compact degree marker.
+  const TextMetrics temp = measureText(data.temperature, &FreeSansBold18pt7b);
+  const int tempX = x + 13;
+  gfx.setFont(&FreeSansBold18pt7b);
+  gfx.setTextColor(accent);
+  gfx.setCursor(tempX, CARD_Y + 56);
+  gfx.print(data.temperature);
+  gfx.setFont();
+  const int degreeX = tempX + temp.xOffset + temp.width + 6;
+  gfx.drawCircle(degreeX, CARD_Y + 36, 3, accent);
+  drawText12(degreeX + 7, CARD_Y + 56, "C", accent);
+
+  gfx.drawFastHLine(x + 12, CARD_Y + 65, CARD_W - 24, LINE);
+  drawMetricRow(x + 20, CARD_Y + 84, "HUMIDITY", data.humidity, accent);
+  drawMetricRow(x + 20, CARD_Y + 103, "ABS. HUMIDITY",
+                data.absoluteHumidity, accent);
+  drawMetricRow(x + 20, CARD_Y + 122, "PRESSURE", data.pressure, accent);
 }
 
 static void drawDashboardReadings() {
-  for (const DashboardText &item : DASHBOARD_TEXT) {
-    drawDashboardText(item);
-  }
-
-  drawTrendArrowUp(TEMP_ARROW_X, TEMP_ARROW_Y, WHITE);
-  drawTrendArrowSteady(PRESSURE_ARROW_X, PRESSURE_ARROW_Y, WHITE);
+  drawClimateCard(8, "OUTDOOR", OUTDOOR_DEMO, MINT);
+  drawClimateCard(222, "INDOOR", INDOOR_DEMO, AMBER);
 }
 
 static void drawDashboard() {
