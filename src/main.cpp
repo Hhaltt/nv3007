@@ -386,7 +386,7 @@ static void drawMetricRow(int x, int y, const char *label,
   const TextMetrics m = measureText(value, &FreeSansBold9pt7b);
   gfx.setFont(&FreeSansBold9pt7b);
   gfx.setTextColor(WHITE);
-  gfx.setCursor(x + 178 - m.width, y);
+  gfx.setCursor(x + 165 - m.width, y);
   gfx.print(value);
   gfx.setFont();
   gfx.fillCircle(x - 7, y - 4, 2, accent);
