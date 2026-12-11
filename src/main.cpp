@@ -427,7 +427,12 @@ static void drawSharedPressure() {
   gfx.fillRoundRect(8, 116, 412, 22, 7, CARD);
   gfx.drawRoundRect(8, 116, 412, 22, 7, LINE);
   drawText9(22, 131, "PRESSURE", MUTED);
-  drawText9(322, 131, PRESSURE_DEMO, WHITE);
+  const TextMetrics pressure = measureText(PRESSURE_DEMO, &FreeSansBold9pt7b);
+  gfx.setFont(&FreeSansBold9pt7b);
+  gfx.setTextColor(WHITE);
+  gfx.setCursor(8 + 412 - 14 - pressure.width, 131);
+  gfx.print(PRESSURE_DEMO);
+  gfx.setFont();
 }
 
 static void drawDashboardReadings() {
