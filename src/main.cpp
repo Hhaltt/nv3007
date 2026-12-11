@@ -189,7 +189,7 @@ static void drawStationTemperature(int centerX, const char *temperature,
   const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
   const TextMetrics c = measureText("C", &FreeSans18pt7b);
   const int groupWidth = temp.width + 10 + c.width;
-  const int baseline = 59;
+  const int baseline = 55;
   const int cursorX = centerX - groupWidth / 2 - temp.xOffset;
 
   gfx.setFont(&FreeSans24pt7b);
