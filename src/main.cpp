@@ -293,7 +293,7 @@ static void drawStationZone(int x, const char *heading,
   gfx.setFont();
   drawStationTemperature(x + ZONE_W - 6, data.temperature, accent);
 
-  // Two identical metric cells in each zone form a consistent grid.
+  // Shared height and baseline; the absolute humidity cell gets more width.
   drawStationMetricCell(x + 8, 62, 74, "RH", data.humidity, accent);
   drawStationMetricCell(x + 90, 62, 102, "ABS. HUM.",
                         data.absoluteHumidity, accent);
