@@ -269,15 +269,15 @@ static void drawStationTemperature(int rightEdgeX, const char *temperature,
 static void drawStationMetricCell(int x, int y, int width,
                                   const char *label, const char *value,
                                   uint16_t valueColor) {
-  gfx.fillRoundRect(x, y, width, 48, 6, CELL);
-  drawTextAtCenter(x + width / 2, y + 14, label, &FreeSans9pt7b, MUTED);
+  gfx.fillRoundRect(x, y, width, 51, 6, CELL);
+  drawTextAtCenter(x + width / 2, y + 17, label, &FreeSans9pt7b, MUTED);
 
   // Fit longer MQTT readings, such as "22.2 g/m3", inside the value cell.
   const TextMetrics valueMetrics = measureText(value, &FreeSans12pt7b);
   const GFXfont *valueFont = (valueMetrics.width <= width - 12)
                                  ? &FreeSans12pt7b
                                  : &FreeSans9pt7b;
-  drawTextAtCenter(x + width / 2, y + 39, value, valueFont, valueColor);
+  drawTextAtCenter(x + width / 2, y + 42, value, valueFont, valueColor);
 }
 
 static void drawStationZone(int x, const char *heading,
@@ -291,11 +291,11 @@ static void drawStationZone(int x, const char *heading,
   gfx.setCursor(x + 13, 20);
   gfx.print(heading);
   gfx.setFont();
-  drawStationTemperature(x + ZONE_W - 13, data.temperature, accent);
+  drawStationTemperature(x + ZONE_W - 6, data.temperature, accent);
 
   // Two identical metric cells in each zone form a consistent grid.
-  drawStationMetricCell(x + 8, 65, 88, "RH", data.humidity, accent);
-  drawStationMetricCell(x + 104, 65, 88, "ABS. HUM.",
+  drawStationMetricCell(x + 8, 62, 74, "RH", data.humidity, accent);
+  drawStationMetricCell(x + 90, 62, 102, "ABS. HUM.",
                         data.absoluteHumidity, accent);
 }
 
