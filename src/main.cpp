@@ -236,9 +236,14 @@ static void drawOutdoorHero() {
   constexpr int WIDE = 252;
   gfx.fillRoundRect(X, Y, WIDE, 105, 13, OUT_PANEL);
 
-  drawTextAtCenter(X + 70, 21, "OUTSIDE",
+  drawTextAtCenter(X + WIDE / 2, 21, "OUTSIDE",
                    &FreeSans9pt7b, MUTED);
-  drawTemperatureAt(X + 22, 66, OUTDOOR_DEMO.temperature,
+  const TextMetrics temp = measureText(OUTDOOR_DEMO.temperature,
+                                       &FreeSans24pt7b);
+  const TextMetrics c = measureText("C", &FreeSans18pt7b);
+  const int groupW = temp.width + 10 + c.width;
+  const int startX = X + (WIDE - groupW) / 2 - temp.xOffset;
+  drawTemperatureAt(startX, 66, OUTDOOR_DEMO.temperature,
                     &FreeSans24pt7b, &FreeSans18pt7b, OUT_ACCENT);
 
   drawMetricPair(X + 72, 100, "RH", OUTDOOR_DEMO.humidity,
@@ -259,7 +264,7 @@ static void drawIndoorCompact() {
                                        &FreeSans18pt7b);
   const TextMetrics c = measureText("C", &FreeSans12pt7b);
   const int groupW = temp.width + 10 + c.width;
-  const int startX = centerX - groupW / 2 - temp.xOffset;
+  const int startX = centerX - groupW / 2;
   drawTemperatureAt(startX, 55, INDOOR_DEMO.temperature,
                     &FreeSans18pt7b, &FreeSans12pt7b, IN_ACCENT);
 
