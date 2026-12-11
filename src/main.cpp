@@ -209,47 +209,53 @@ static void drawStationTemperature(int centerX, const char *temperature,
 
 static void drawStationMetricCell(int x, int y, int width,
                                   const char *label, const char *value) {
-  gfx.fillRoundRect(x, y, width, 34, 6, CELL);
+  gfx.fillRoundRect(x, y, width, 36, 6, CELL);
   drawTextAtCenter(x + width / 2, y + 12, label, &FreeSans9pt7b, MUTED);
-  drawTextAtCenter(x + width / 2, y + 29, value,
-                   &FreeSansBold9pt7b, INK);
+  drawTextAtCenter(x + width / 2, y + 31, value,
+                   &FreeSansBold12pt7b, INK);
 }
 
 static void drawStationZone(int x, const char *heading,
                             const ClimateSnapshot &data, uint16_t accent) {
   constexpr int ZONE_W = 200;
   gfx.fillRoundRect(x, 5, ZONE_W, 108, 11, PANEL);
-  drawTextAtCenter(x + ZONE_W / 2, 20, heading, &FreeSans9pt7b, accent);
-  drawStationTemperature(x + ZONE_W / 2, data.temperature, accent);
+
+  // Short section tag at the upper left; temperature sits slightly right.
+  gfx.setFont(&FreeSans9pt7b);
+  gfx.setTextColor(accent);
+  gfx.setCursor(x + 13, 20);
+  gfx.print(heading);
+  gfx.setFont();
+  drawStationTemperature(x + ZONE_W / 2 + 10, data.temperature, accent);
 
   // Two identical metric cells in each zone form a consistent grid.
-  drawStationMetricCell(x + 8, 72, 88, "RH", data.humidity);
-  drawStationMetricCell(x + 104, 72, 88, "ABS. HUM.", data.absoluteHumidity);
+  drawStationMetricCell(x + 8, 71, 88, "RH", data.humidity);
+  drawStationMetricCell(x + 104, 71, 88, "ABS. HUM.", data.absoluteHumidity);
 }
 
 static void drawStationPressure() {
   gfx.fillRoundRect(8, 118, 412, 20, 7, PANEL);
   const TextMetrics label = measureText("PRESSURE", &FreeSans9pt7b);
-  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSansBold9pt7b);
+  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSansBold12pt7b);
   constexpr int GAP = 7;
   const int groupWidth = label.width + GAP + value.width;
   const int groupLeft = W / 2 - groupWidth / 2;
 
   gfx.setFont(&FreeSans9pt7b);
   gfx.setTextColor(MUTED);
-  gfx.setCursor(groupLeft - label.xOffset, 132);
+  gfx.setCursor(groupLeft - label.xOffset, 133);
   gfx.print("PRESSURE");
-  gfx.setFont(&FreeSansBold9pt7b);
+  gfx.setFont(&FreeSansBold12pt7b);
   gfx.setTextColor(INK);
-  gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 132);
+  gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 133);
   gfx.print(PRESSURE_DEMO);
   gfx.setFont();
 }
 
 static void drawDashboardReadings() {
   gfx.fillScreen(PAGE);
-  drawStationZone(8, "OUTSIDE", OUTDOOR_DEMO, OUT_ACCENT);
-  drawStationZone(220, "INSIDE", INDOOR_DEMO, IN_ACCENT);
+  drawStationZone(8, "OUT", OUTDOOR_DEMO, OUT_ACCENT);
+  drawStationZone(220, "IN", INDOOR_DEMO, IN_ACCENT);
   drawStationPressure();
 }
 
