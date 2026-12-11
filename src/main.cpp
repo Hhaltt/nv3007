@@ -176,9 +176,9 @@ static const ClimateSnapshot OUTDOOR_DEMO = {"-23.5", "78%", "6.6 g/m3"};
 static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3"};
 static const char *PRESSURE_DEMO = "748 mmHg";
 
-static constexpr uint16_t PAGE = 0x0862;
-static constexpr uint16_t PANEL = 0x10A4;
-static constexpr uint16_t CELL = 0x0862;
+static constexpr uint16_t PAGE = 0x0023;
+static constexpr uint16_t PANEL = 0x18C5;
+static constexpr uint16_t CELL = 0x294A;
 static constexpr uint16_t INK = 0xF7DE;
 static constexpr uint16_t MUTED = 0x9D15;
 static constexpr uint16_t OUT_ACCENT = 0x5DFF;
@@ -269,7 +269,7 @@ static void drawStationTemperature(int centerX, const char *temperature,
 static void drawStationMetricCell(int x, int y, int width,
                                   const char *label, const char *value,
                                   uint16_t valueColor) {
-  gfx.fillRoundRect(x, y, width, 42, 6, CELL);
+  gfx.fillRoundRect(x, y, width, 44, 7, CELL);
   drawTextAtCenter(x + width / 2, y + 13, label, &FreeSans9pt7b, MUTED);
 
   // Fit longer MQTT readings, such as "22.2 g/m3", inside the value cell.
@@ -294,8 +294,9 @@ static void drawStationZone(int x, const char *heading,
   drawStationTemperature(x + ZONE_W / 2 + 16, data.temperature, accent);
 
   // Two identical metric cells in each zone form a consistent grid.
-  drawStationMetricCell(x + 8, 68, 86, "RH", data.humidity, accent);
-  drawStationMetricCell(x + 106, 68, 86, "ABS. HUM.", data.absoluteHumidity, accent);
+  drawStationMetricCell(x + 8, 66, 74, "RH", data.humidity, accent);
+  drawStationMetricCell(x + 90, 66, 102, "ABS. HUM.",
+                        data.absoluteHumidity, accent);
 }
 
 static void drawStationPressure() {
