@@ -4,12 +4,8 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
-#include <Fonts/FreeSansBold18pt7b.h>
 #include <Fonts/FreeSans18pt7b.h>
-#include <Fonts/FreeSansBold24pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
-#include <PNGdec.h>
-#include "dashboard_background.h"
 
 // ESP32-C3 SuperMini + NV3007 142x428 SPI module
 // Logical layout is 428x142 landscape.
@@ -26,13 +22,6 @@ static constexpr uint16_t PANEL_H = 428;
 static constexpr uint16_t X_OFFSET = 12;
 static constexpr int16_t W = 428;
 static constexpr int16_t H = 142;
-
-static constexpr uint16_t BLACK = 0x0000;
-static constexpr uint16_t WHITE = 0xFFFF;
-static constexpr uint16_t BLUE = 0x05FF;
-static constexpr uint16_t YELLOW = 0xFFE0;
-static constexpr uint16_t ORANGE = 0xFD20;
-static constexpr uint16_t GREY = 0x7BEF;
 
 SPISettings lcdSPI(20000000, MSBFIRST, SPI_MODE0);
 static uint16_t fb[W * H];
@@ -144,187 +133,7 @@ static void lcdFlush() {
   SPI.endTransaction();
 }
 
-// ---------------------- NV3007 climate dashboard ----------------------
-// Fixed 428x142 layout. Left and right readings have dedicated columns;
-// the central house is a visual divider and never sits behind text.
-
-static const uint8_t SEGMENTS[10] = {
-  0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F
-};
-
-static constexpr uint16_t CYAN  = 0x3DDF;
-static constexpr uint16_t ICE   = 0xEFFF;
-static constexpr uint16_t CORAL = 0xF2AA;
-static constexpr uint16_t PALE  = 0xC618;
-static constexpr uint16_t RED   = 0xF800;
-
-
-static void segH(int x,int y,int w,uint16_t c) {
-  gfx.fillRoundRect(x,y,w,4,2,c);
-}
-static void segV(int x,int y,int h,uint16_t c) {
-  gfx.fillRoundRect(x,y,4,h,2,c);
-}
-
-static void drawDigit(int x,int y,uint8_t n,uint16_t c) {
-  const uint8_t s=SEGMENTS[n];
-  if(s&0x01) segH(x+4,y,11,c);
-  if(s&0x02) segV(x+15,y+4,13,c);
-  if(s&0x04) segV(x+15,y+20,13,c);
-  if(s&0x08) segH(x+4,y+33,11,c);
-  if(s&0x10) segV(x,y+20,13,c);
-  if(s&0x20) segV(x,y+4,13,c);
-  if(s&0x40) segH(x+4,y+17,11,c);
-}
-static int drawNumber(int x,int y,const char *s,uint16_t c) {
-  for(;*s;++s) {
-    if(*s>='0'&&*s<='9') { drawDigit(x,y,(uint8_t)(*s-'0'),c); x+=21; }
-    else if(*s=='-') { gfx.fillRoundRect(x+2,y+17,12,4,2,c); x+=16; }
-    else if(*s=='+') {
-      gfx.fillRoundRect(x+2,y+17,12,4,2,c);
-      gfx.fillRoundRect(x+6,y+13,4,12,2,c); x+=16;
-    } else if(*s=='.') { gfx.fillCircle(x+2,y+36,2,c); x+=7; }
-  }
-  return x;
-}
-static void drawText9(int x,int baseline,const char *s,uint16_t c) {
-  gfx.setFont(&FreeSansBold9pt7b);
-  gfx.setTextColor(c);
-  gfx.setCursor(x,baseline);
-  gfx.print(s);
-  gfx.setFont();
-}
-static void drawText12(int x,int baseline,const char *s,uint16_t c) {
-  gfx.setFont(&FreeSansBold12pt7b);
-  gfx.setTextColor(c);
-  gfx.setCursor(x,baseline);
-  gfx.print(s);
-  gfx.setFont();
-}
-static void drawText18(int x,int baseline,const char *s,uint16_t c) {
-  gfx.setFont(&FreeSansBold18pt7b);
-  gfx.setTextColor(c);
-  gfx.setCursor(x,baseline);
-  gfx.print(s);
-  gfx.setFont();
-}
-static void drawDegreeC(int x,int baseline,uint16_t c) {
-  // Match the main value's 12pt weight/height: degree is raised,
-  // while the C shares the same baseline as the temperature digits.
-  gfx.drawCircle(x+4,baseline-15,4,c);
-  drawText12(x+12,baseline,"C",c);
-}
-
-// Solid weather cloud and rain drops.
-static void drawCloudRain(int cx,int cy) {
-  gfx.fillCircle(cx-9,cy+2,8,PALE);
-  gfx.fillCircle(cx+1,cy-5,11,ICE);
-  gfx.fillCircle(cx+12,cy+2,8,PALE);
-  gfx.fillRoundRect(cx-17,cy-1,34,12,6,PALE);
-  gfx.fillCircle(cx-3,cy-9,4,WHITE);
-  gfx.drawLine(cx-10,cy+14,cx-13,cy+20,CYAN);
-  gfx.drawLine(cx,cy+14,cx-3,cy+20,CYAN);
-  gfx.drawLine(cx+10,cy+14,cx+7,cy+20,CYAN);
-}
-
-static void drawDrop(int cx,int cy,uint16_t color) {
-  gfx.fillTriangle(cx,cy-11,cx-8,cy+1,cx+8,cy+1,color);
-  gfx.fillCircle(cx,cy+2,8,color);
-  gfx.drawLine(cx-3,cy+2,cx-1,cy+5,ICE);
-}
-
-static void drawBarometer(int cx,int cy) {
-  gfx.fillCircle(cx,cy,11,ORANGE);
-  gfx.fillCircle(cx,cy,8,BLACK);
-  gfx.drawCircle(cx,cy,6,ICE);
-  gfx.drawFastVLine(cx,cy-5,2,ICE);
-  gfx.drawFastHLine(cx-5,cy,2,ICE);
-  gfx.drawFastHLine(cx+4,cy,2,ICE);
-  gfx.drawLine(cx,cy,cx+4,cy-4,CYAN);
-  gfx.fillCircle(cx,cy,2,WHITE);
-}
-
-// A single thermometer glyph for indoor temperature (no little house inside a house).
-static void drawThermometer(int cx,int cy) {
-  gfx.fillCircle(cx,cy+8,7,CORAL);
-  gfx.fillRoundRect(cx-3,cy-12,6,22,3,CORAL);
-  gfx.fillCircle(cx,cy+8,3,RED);
-  gfx.fillRoundRect(cx-1,cy-9,2,17,1,ICE);
-}
-
-// Main house: one unmistakable roof, two outer walls and a floor.
-// No central wall, arrow, labels, or readings over the silhouette.
-// House outline on the RIGHT, matching the approved 428x142 composition.
-// Decode and draw the approved 428x142 PNG background into the framebuffer.
-static PNG png;
-
-// Ordered dithering is applied to the original 8-bit RGB PNG pixels,
-// BEFORE reducing them to RGB565. This preserves average color in gradients.
-static uint8_t quantizeDither(uint8_t value, uint8_t maxLevel, int x, int y) {
-  static const uint8_t bayer4[4][4] = {
-    { 0,  8,  2, 10},
-    {12,  4, 14,  6},
-    { 3, 11,  1,  9},
-    {15,  7, 13,  5}
-  };
-  const uint16_t scaled = (uint16_t)value * maxLevel;
-  uint8_t level = scaled / 255;
-  const uint16_t remainder = scaled % 255;
-  const uint16_t threshold = (uint16_t)bayer4[y & 3][x & 3] * 16;
-  if (level < maxLevel && remainder > threshold) ++level;
-  return level;
-}
-
-static int pngDraw(PNGDRAW *pDraw) {
-  // This dashboard PNG is 8-bit truecolor RGB (3 bytes per pixel).
-  // Read the native scanline so dithering happens before RGB565 quantization.
-  const uint8_t *src = pDraw->pPixels;
-  for (int x = 0; x < pDraw->iWidth && x < W; ++x) {
-    const uint8_t r = src[x * 3 + 0];
-    const uint8_t g = src[x * 3 + 1];
-    const uint8_t b = src[x * 3 + 2];
-    const uint16_t rr = quantizeDither(r, 31, x, pDraw->y);
-    const uint16_t gg = quantizeDither(g, 63, x, pDraw->y);
-    const uint16_t bb = quantizeDither(b, 31, x, pDraw->y);
-    gfx.drawPixel(x, pDraw->y, (rr << 11) | (gg << 5) | bb);
-  }
-  return 1;
-}
-
-static bool drawBitmapBackground() {
-  // PNGdec reads this image directly from flash; no PNG-sized DRAM buffer.
-  constexpr size_t pngSize = sizeof(dashboardBackgroundPng);
-  int rc = png.openFLASH(const_cast<uint8_t *>(dashboardBackgroundPng),
-                         (int)pngSize, pngDraw);
-  if (rc != PNG_SUCCESS) {
-    Serial.printf("PNG openFLASH failed: %d, bytes=%u\n", rc, (unsigned)pngSize);
-    return false;
-  }
-  Serial.printf("PNG info: %dx%d, bpp=%d, type=%d\\n",
-                png.getWidth(), png.getHeight(), png.getBpp(), png.getPixelType());
-  rc = png.decode(NULL, 0);
-  if (rc != PNG_SUCCESS) {
-    Serial.printf("PNG decode failed: %d (last=%d)\\n", rc, png.getLastError());
-  }
-  png.close();
-  return rc == PNG_SUCCESS;
-}
-
-// Temporary demo values for checking the approved v5 layout on the panel.
-// These constants will later be replaced by live sensor values.
-static void drawTrendArrowUp(int x, int y, uint16_t color) {
-  gfx.drawLine(x, y + 8, x, y - 7, color);
-  gfx.drawLine(x, y - 7, x - 5, y - 2, color);
-  gfx.drawLine(x, y - 7, x + 5, y - 2, color);
-}
-
-static void drawTrendArrowSteady(int x, int y, uint16_t color) {
-  // Centered on the optical midline of the pressure text.
-  gfx.drawLine(x - 7, y, x + 7, y, color);
-  gfx.drawLine(x + 7, y, x + 2, y - 4, color);
-  gfx.drawLine(x + 7, y, x + 2, y + 4, color);
-}
-
+// Font measurement helpers for the current dashboard.
 struct TextMetrics {
   int16_t xOffset;
   uint16_t width;
@@ -337,11 +146,6 @@ static TextMetrics measureText(const char *s, const GFXfont *font) {
   gfx.getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
   gfx.setFont();
   return {x1, w};
-}
-
-static int textRightEdge(int cursorX, const char *s, const GFXfont *font) {
-  const TextMetrics m = measureText(s, font);
-  return cursorX + m.xOffset + m.width;
 }
 
 static int centeredCursorX(int centerX, const char *s, const GFXfont *font) {
@@ -357,11 +161,6 @@ static void drawTextAtCenter(int centerX, int baseline, const char *s,
   gfx.setCursor(x, baseline);
   gfx.print(s);
   gfx.setFont();
-}
-
-static void drawCustomPlus(int x, int centerY, uint16_t color) {
-  gfx.fillRect(x - 4, centerY - 1, 9, 2, color);
-  gfx.fillRect(x - 1, centerY - 5, 2, 11, color);
 }
 
 // ---------------------- Soft editorial climate dashboard ----------------------
@@ -456,9 +255,6 @@ static void drawDashboardReadings() {
 }
 
 static void drawDashboard() {
-  // Do not decode the legacy PNG background: it contains the old labels and
-  // graphics. Start from a clean solid canvas so nothing can show through.
-  gfx.fillScreen(NAVY);
   drawDashboardReadings();
   lcdFlush();
 }
