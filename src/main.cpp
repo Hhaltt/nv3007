@@ -1,12 +1,10 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
-#include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSans12pt7b.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
-#include <Fonts/FreeSansBold24pt7b.h>
 
 // ESP32-C3 SuperMini + NV3007 142x428 SPI module
 // Logical layout is 428x142 landscape.
@@ -134,7 +132,7 @@ static void lcdFlush() {
   SPI.endTransaction();
 }
 
-// Font measurement helpers for the current dashboard.
+// Shared text measurement helpers.
 struct TextMetrics {
   int16_t xOffset;
   uint16_t width;
@@ -167,14 +165,24 @@ static void drawTextAtCenter(int centerX, int baseline, const char *s,
 // ---------------------- Symmetric weather station dashboard ----------------------
 // Demo values are isolated here for later MQTT replacement.
 struct ClimateSnapshot {
-  const char *temperature;
-  const char *humidity;
-  const char *absoluteHumidity;
+  char temperature[10];
+  char humidity[8];
+  char absoluteHumidity[16];
 };
 
-static const ClimateSnapshot OUTDOOR_DEMO = {"-23.5", "78%", "6.6 g/m3"};
-static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3"};
-static const char *PRESSURE_DEMO = "748 mmHg";
+struct DashboardData {
+  ClimateSnapshot outside;
+  ClimateSnapshot inside;
+  char pressure[16];
+};
+
+// Demo values are kept in one mutable data model. An MQTT callback can update
+// these buffers later without coupling message parsing to the display code.
+static DashboardData dashboardData = {
+  {"-23.5", "78%", "6.6 g/m3"},
+  {"22.2", "45%", "8.7 g/m3"},
+  "748 mmHg"
+};
 
 static constexpr uint16_t PAGE = 0x0023;
 static constexpr uint16_t PANEL = 0x18C5;
@@ -302,7 +310,7 @@ static void drawStationZone(int x, const char *heading,
 static void drawStationPressure() {
   gfx.fillRoundRect(8, 118, 412, 20, 7, PANEL);
   const TextMetrics label = measureText("PRESSURE", &FreeSans9pt7b);
-  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSans12pt7b);
+  const TextMetrics value = measureText(dashboardData.pressure, &FreeSans12pt7b);
   constexpr int GAP = 7;
   const int groupWidth = label.width + GAP + value.width;
   const int groupLeft = W / 2 - groupWidth / 2;
@@ -314,14 +322,14 @@ static void drawStationPressure() {
   gfx.setFont(&FreeSans12pt7b);
   gfx.setTextColor(INK);
   gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 133);
-  gfx.print(PRESSURE_DEMO);
+  gfx.print(dashboardData.pressure);
   gfx.setFont();
 }
 
 static void drawDashboardReadings() {
   gfx.fillScreen(PAGE);
-  drawStationZone(8, "OUT", OUTDOOR_DEMO, OUT_ACCENT);
-  drawStationZone(220, "IN", INDOOR_DEMO, IN_ACCENT);
+  drawStationZone(8, "OUT", dashboardData.outside, OUT_ACCENT);
+  drawStationZone(220, "IN", dashboardData.inside, IN_ACCENT);
   drawStationPressure();
 }
 
