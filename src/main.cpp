@@ -4,6 +4,7 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold18pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
 #include <PNGdec.h>
 #include "dashboard_background.h"
 
@@ -380,7 +381,25 @@ static constexpr uint16_t MUTED = 0x9D15;
 static constexpr uint16_t MINT = 0x6F5A;
 static constexpr uint16_t AMBER = 0xFEA0;
 
-static void drawClimateCard(int x, const char *title,
+static void drawStreetIcon(int cx, int cy, uint16_t color) {
+  // A simple perspective road with a dashed center line.
+  gfx.drawLine(cx - 10, cy + 11, cx - 4, cy - 10, color);
+  gfx.drawLine(cx + 10, cy + 11, cx + 4, cy - 10, color);
+  gfx.drawFastVLine(cx, cy - 7, 5, WHITE);
+  gfx.drawFastVLine(cx, cy + 1, 4, WHITE);
+  gfx.drawFastVLine(cx, cy + 8, 3, WHITE);
+}
+
+static void drawHouseIcon(int cx, int cy, uint16_t color) {
+  gfx.drawLine(cx - 11, cy - 1, cx, cy - 11, color);
+  gfx.drawLine(cx, cy - 11, cx + 11, cy - 1, color);
+  gfx.drawLine(cx - 8, cy - 3, cx - 8, cy + 10, color);
+  gfx.drawLine(cx + 8, cy - 3, cx + 8, cy + 10, color);
+  gfx.drawFastHLine(cx - 8, cy + 10, 16, color);
+  gfx.drawRect(cx - 2, cy + 3, 5, 7, color);
+}
+
+static void drawClimateCard(int x, bool isOutdoor,
                             const ClimateSnapshot &data, uint16_t accent) {
   constexpr int CARD_Y = 4;
   constexpr int CARD_W = 198;
@@ -388,37 +407,45 @@ static void drawClimateCard(int x, const char *title,
 
   gfx.fillRoundRect(x, CARD_Y, CARD_W, CARD_H, 9, CARD);
   gfx.drawRoundRect(x, CARD_Y, CARD_W, CARD_H, 9, LINE);
-  gfx.fillRoundRect(x + 12, CARD_Y + 9, 4, 12, 2, accent);
-  drawText9(x + 23, CARD_Y + 20, title, WHITE);
 
-  const TextMetrics temp = measureText(data.temperature, &FreeSansBold18pt7b);
-  const int tempX = x + 13;
-  gfx.setFont(&FreeSansBold18pt7b);
+  // The icon and large temperature share one clear horizontal line.
+  const int iconX = x + 25;
+  const int iconY = CARD_Y + 39;
+  if (isOutdoor) drawStreetIcon(iconX, iconY, accent);
+  else drawHouseIcon(iconX, iconY, accent);
+
+  const TextMetrics temp = measureText(data.temperature, &FreeSansBold24pt7b);
+  const int tempX = x + 49;
+  const int baseline = CARD_Y + 58;
+  gfx.setFont(&FreeSansBold24pt7b);
   gfx.setTextColor(accent);
-  gfx.setCursor(tempX, CARD_Y + 53);
+  gfx.setCursor(tempX, baseline);
   gfx.print(data.temperature);
   gfx.setFont();
-  const int degreeX = tempX + temp.xOffset + temp.width + 6;
-  gfx.drawCircle(degreeX, CARD_Y + 34, 3, accent);
-  drawText12(degreeX + 7, CARD_Y + 53, "C", accent);
+  const int degreeX = tempX + temp.xOffset + temp.width + 4;
+  gfx.drawCircle(degreeX, baseline - 20, 3, accent);
+  gfx.setFont(&FreeSansBold18pt7b);
+  gfx.setTextColor(accent);
+  gfx.setCursor(degreeX + 7, baseline);
+  gfx.print("C");
+  gfx.setFont();
 
-  gfx.drawFastHLine(x + 12, CARD_Y + 61, CARD_W - 24, LINE);
+  gfx.drawFastHLine(x + 12, CARD_Y + 65, CARD_W - 24, LINE);
 
-  // Keep the labels deliberately short and reserve a fixed right column for
-  // values, so the two never collide even when MQTT values gain another digit.
-  drawText9(x + 16, CARD_Y + 81, "RH", MUTED);
+  // Fixed columns keep labels and readings apart.
+  drawText9(x + 16, CARD_Y + 84, "RH", MUTED);
   const TextMetrics rh = measureText(data.humidity, &FreeSansBold9pt7b);
   gfx.setFont(&FreeSansBold9pt7b);
   gfx.setTextColor(WHITE);
-  gfx.setCursor(x + CARD_W - 14 - rh.width, CARD_Y + 81);
+  gfx.setCursor(x + CARD_W - 14 - rh.width, CARD_Y + 84);
   gfx.print(data.humidity);
   gfx.setFont();
 
-  drawText9(x + 16, CARD_Y + 101, "ABS. HUM.", MUTED);
+  drawText9(x + 16, CARD_Y + 103, "ABS. HUM.", MUTED);
   const TextMetrics abs = measureText(data.absoluteHumidity, &FreeSansBold9pt7b);
   gfx.setFont(&FreeSansBold9pt7b);
   gfx.setTextColor(WHITE);
-  gfx.setCursor(x + CARD_W - 14 - abs.width, CARD_Y + 101);
+  gfx.setCursor(x + CARD_W - 14 - abs.width, CARD_Y + 103);
   gfx.print(data.absoluteHumidity);
   gfx.setFont();
 }
@@ -436,8 +463,8 @@ static void drawSharedPressure() {
 }
 
 static void drawDashboardReadings() {
-  drawClimateCard(8, "OUTDOOR", OUTDOOR_DEMO, MINT);
-  drawClimateCard(222, "INDOOR", INDOOR_DEMO, AMBER);
+  drawClimateCard(8, true, OUTDOOR_DEMO, MINT);
+  drawClimateCard(222, false, INDOOR_DEMO, AMBER);
   drawSharedPressure();
 }
 
