@@ -212,8 +212,13 @@ static void drawStationMetricCell(int x, int y, int width,
                                   uint16_t valueColor) {
   gfx.fillRoundRect(x, y, width, 42, 6, CELL);
   drawTextAtCenter(x + width / 2, y + 13, label, &FreeSans9pt7b, MUTED);
-  drawTextAtCenter(x + width / 2, y + 36, value,
-                   &FreeSans12pt7b, valueColor);
+
+  // Fit longer MQTT readings, such as "22.2 g/m3", inside the value cell.
+  const TextMetrics valueMetrics = measureText(value, &FreeSans12pt7b);
+  const GFXfont *valueFont = (valueMetrics.width <= width - 12)
+                                 ? &FreeSans12pt7b
+                                 : &FreeSans9pt7b;
+  drawTextAtCenter(x + width / 2, y + 36, value, valueFont, valueColor);
 }
 
 static void drawStationZone(int x, const char *heading,
