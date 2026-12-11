@@ -408,22 +408,38 @@ static void drawClimateCard(int x, bool isOutdoor,
   gfx.fillRoundRect(x, CARD_Y, CARD_W, CARD_H, 9, CARD);
   gfx.drawRoundRect(x, CARD_Y, CARD_W, CARD_H, 9, LINE);
 
-  // The icon and large temperature share one clear horizontal line.
-  const int iconX = x + 25;
+  // Center the icon and complete temperature as one group. If a long
+  // value (for example -22.2) needs more room, fall back to the 18pt font.
+  constexpr int ICON_W = 24;
+  constexpr int GAP = 8;
+  const GFXfont *tempFont = &FreeSansBold24pt7b;
+  TextMetrics temp = measureText(data.temperature, tempFont);
+  const TextMetrics cGlyph = measureText("C", &FreeSansBold18pt7b);
+  int tempGroupW = temp.xOffset + temp.width + 11 + cGlyph.xOffset + cGlyph.width;
+  if (ICON_W + GAP + tempGroupW > CARD_W - 20) {
+    tempFont = &FreeSansBold18pt7b;
+    temp = measureText(data.temperature, tempFont);
+    tempGroupW = temp.xOffset + temp.width + 11 + cGlyph.xOffset + cGlyph.width;
+  }
+
+  const int groupW = ICON_W + GAP + tempGroupW;
+  const int groupLeft = x + (CARD_W - groupW) / 2;
+  const int iconX = groupLeft + ICON_W / 2;
   const int iconY = CARD_Y + 39;
   if (isOutdoor) drawStreetIcon(iconX, iconY, accent);
   else drawHouseIcon(iconX, iconY, accent);
 
-  const TextMetrics temp = measureText(data.temperature, &FreeSansBold24pt7b);
-  const int tempX = x + 49;
+  const int tempX = groupLeft + ICON_W + GAP;
   const int baseline = CARD_Y + 58;
-  gfx.setFont(&FreeSansBold24pt7b);
+  gfx.setFont(tempFont);
   gfx.setTextColor(accent);
   gfx.setCursor(tempX, baseline);
   gfx.print(data.temperature);
   gfx.setFont();
+
   const int degreeX = tempX + temp.xOffset + temp.width + 4;
-  gfx.drawCircle(degreeX, baseline - 20, 3, accent);
+  gfx.drawCircle(degreeX, baseline - (tempFont == &FreeSansBold24pt7b ? 20 : 15),
+                 3, accent);
   gfx.setFont(&FreeSansBold18pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(degreeX + 7, baseline);
