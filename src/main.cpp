@@ -361,17 +361,17 @@ static void drawCustomPlus(int x, int centerY, uint16_t color) {
 }
 
 // ---------------------- Compact climate dashboard ----------------------
-// Demo snapshots are deliberately isolated here so the later MQTT handler can
-// replace these four values without changing any drawing code.
+// Demo snapshots are deliberately isolated for later MQTT replacement.
+// Atmospheric pressure is shared by the whole display and appears once below.
 struct ClimateSnapshot {
   const char *temperature;
   const char *humidity;
   const char *absoluteHumidity;
-  const char *pressure;
 };
 
-static const ClimateSnapshot OUTDOOR_DEMO = {"+8.4", "78%", "6.6 g/m3", "748 mmHg"};
-static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3", "748 mmHg"};
+static const ClimateSnapshot OUTDOOR_DEMO = {"+8.4", "78%", "6.6 g/m3"};
+static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3"};
+static const char *PRESSURE_DEMO = "748 mmHg";
 
 static constexpr uint16_t NAVY = 0x0862;
 static constexpr uint16_t CARD = 0x10A4;
@@ -380,50 +380,60 @@ static constexpr uint16_t MUTED = 0x9D15;
 static constexpr uint16_t MINT = 0x6F5A;
 static constexpr uint16_t AMBER = 0xFEA0;
 
-static void drawMetricRow(int x, int y, const char *label,
-                          const char *value, uint16_t accent) {
-  drawText9(x, y, label, MUTED);
-  const TextMetrics m = measureText(value, &FreeSansBold9pt7b);
-  gfx.setFont(&FreeSansBold9pt7b);
-  gfx.setTextColor(WHITE);
-  gfx.setCursor(x + 165 - m.width, y);
-  gfx.print(value);
-  gfx.setFont();
-  gfx.fillCircle(x - 7, y - 4, 2, accent);
-}
-
 static void drawClimateCard(int x, const char *title,
                             const ClimateSnapshot &data, uint16_t accent) {
-  constexpr int CARD_Y = 7;
+  constexpr int CARD_Y = 4;
   constexpr int CARD_W = 198;
-  constexpr int CARD_H = 128;
-  gfx.fillRoundRect(x, CARD_Y, CARD_W, CARD_H, 10, CARD);
-  gfx.drawRoundRect(x, CARD_Y, CARD_W, CARD_H, 10, LINE);
-  gfx.fillRoundRect(x + 12, CARD_Y + 10, 4, 12, 2, accent);
-  drawText9(x + 23, CARD_Y + 21, title, WHITE);
+  constexpr int CARD_H = 108;
 
-  // Large, calm temperature readout with a compact degree marker.
+  gfx.fillRoundRect(x, CARD_Y, CARD_W, CARD_H, 9, CARD);
+  gfx.drawRoundRect(x, CARD_Y, CARD_W, CARD_H, 9, LINE);
+  gfx.fillRoundRect(x + 12, CARD_Y + 9, 4, 12, 2, accent);
+  drawText9(x + 23, CARD_Y + 20, title, WHITE);
+
   const TextMetrics temp = measureText(data.temperature, &FreeSansBold18pt7b);
   const int tempX = x + 13;
   gfx.setFont(&FreeSansBold18pt7b);
   gfx.setTextColor(accent);
-  gfx.setCursor(tempX, CARD_Y + 56);
+  gfx.setCursor(tempX, CARD_Y + 53);
   gfx.print(data.temperature);
   gfx.setFont();
   const int degreeX = tempX + temp.xOffset + temp.width + 6;
-  gfx.drawCircle(degreeX, CARD_Y + 36, 3, accent);
-  drawText12(degreeX + 7, CARD_Y + 56, "C", accent);
+  gfx.drawCircle(degreeX, CARD_Y + 34, 3, accent);
+  drawText12(degreeX + 7, CARD_Y + 53, "C", accent);
 
-  gfx.drawFastHLine(x + 12, CARD_Y + 65, CARD_W - 24, LINE);
-  drawMetricRow(x + 20, CARD_Y + 84, "HUMIDITY", data.humidity, accent);
-  drawMetricRow(x + 20, CARD_Y + 103, "ABS. HUMIDITY",
-                data.absoluteHumidity, accent);
-  drawMetricRow(x + 20, CARD_Y + 122, "PRESSURE", data.pressure, accent);
+  gfx.drawFastHLine(x + 12, CARD_Y + 61, CARD_W - 24, LINE);
+
+  // Keep the labels deliberately short and reserve a fixed right column for
+  // values, so the two never collide even when MQTT values gain another digit.
+  drawText9(x + 16, CARD_Y + 81, "RH", MUTED);
+  const TextMetrics rh = measureText(data.humidity, &FreeSansBold9pt7b);
+  gfx.setFont(&FreeSansBold9pt7b);
+  gfx.setTextColor(WHITE);
+  gfx.setCursor(x + CARD_W - 14 - rh.width, CARD_Y + 81);
+  gfx.print(data.humidity);
+  gfx.setFont();
+
+  drawText9(x + 16, CARD_Y + 101, "ABS. HUM.", MUTED);
+  const TextMetrics abs = measureText(data.absoluteHumidity, &FreeSansBold9pt7b);
+  gfx.setFont(&FreeSansBold9pt7b);
+  gfx.setTextColor(WHITE);
+  gfx.setCursor(x + CARD_W - 14 - abs.width, CARD_Y + 101);
+  gfx.print(data.absoluteHumidity);
+  gfx.setFont();
+}
+
+static void drawSharedPressure() {
+  gfx.fillRoundRect(8, 116, 412, 22, 7, CARD);
+  gfx.drawRoundRect(8, 116, 412, 22, 7, LINE);
+  drawText9(22, 131, "PRESSURE", MUTED);
+  drawText9(322, 131, PRESSURE_DEMO, WHITE);
 }
 
 static void drawDashboardReadings() {
   drawClimateCard(8, "OUTDOOR", OUTDOOR_DEMO, MINT);
   drawClimateCard(222, "INDOOR", INDOOR_DEMO, AMBER);
+  drawSharedPressure();
 }
 
 static void drawDashboard() {
