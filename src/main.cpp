@@ -164,8 +164,8 @@ static void drawTextAtCenter(int centerX, int baseline, const char *s,
   gfx.setFont();
 }
 
-// ---------------------- Soft editorial climate dashboard ----------------------
-// Demo data is isolated here for later MQTT replacement.
+// ---------------------- Symmetric weather station dashboard ----------------------
+// Demo values are isolated here for later MQTT replacement.
 struct ClimateSnapshot {
   const char *temperature;
   const char *humidity;
@@ -176,127 +176,81 @@ static const ClimateSnapshot OUTDOOR_DEMO = {"-23,5", "78%", "6.6 g/m3"};
 static const ClimateSnapshot INDOOR_DEMO  = {"22,2", "45%", "8.7 g/m3"};
 static const char *PRESSURE_DEMO = "748 mmHg";
 
-static constexpr uint16_t PAGE = 0x0862;       // deep midnight blue
-static constexpr uint16_t OUT_PANEL = 0x10A4;  // blue-teal
-static constexpr uint16_t IN_PANEL = 0x2127;   // soft slate
-static constexpr uint16_t INK = 0xF7DE;        // warm white
-static constexpr uint16_t MUTED = 0x9D15;      // soft grey
-static constexpr uint16_t OUT_ACCENT = 0x5DFF; // clear aqua
-static constexpr uint16_t IN_ACCENT = 0xFEA0;  // warm amber
+static constexpr uint16_t PAGE = 0x0862;
+static constexpr uint16_t PANEL = 0x10A4;
+static constexpr uint16_t CELL = 0x0862;
+static constexpr uint16_t INK = 0xF7DE;
+static constexpr uint16_t MUTED = 0x9D15;
+static constexpr uint16_t OUT_ACCENT = 0x5DFF;
+static constexpr uint16_t IN_ACCENT = 0xFEA0;
 
-static void drawMetricPair(int centerX, int baseline,
-                           const char *label, const char *value,
-                           const GFXfont *labelFont,
-                           const GFXfont *valueFont,
-                           uint16_t labelColor, uint16_t valueColor) {
-  const TextMetrics labelMetrics = measureText(label, labelFont);
-  const TextMetrics valueMetrics = measureText(value, valueFont);
-  constexpr int GAP = 7;
-  const int groupWidth = labelMetrics.width + GAP + valueMetrics.width;
-  const int groupLeft = centerX - groupWidth / 2;
+static void drawStationTemperature(int centerX, const char *temperature,
+                                   uint16_t accent) {
+  const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
+  const TextMetrics c = measureText("C", &FreeSans18pt7b);
+  const int groupWidth = temp.width + 10 + c.width;
+  const int baseline = 59;
+  const int cursorX = centerX - groupWidth / 2 - temp.xOffset;
 
-  gfx.setFont(labelFont);
-  gfx.setTextColor(labelColor);
-  gfx.setCursor(groupLeft - labelMetrics.xOffset, baseline);
-  gfx.print(label);
-
-  gfx.setFont(valueFont);
-  gfx.setTextColor(valueColor);
-  gfx.setCursor(groupLeft + labelMetrics.width + GAP - valueMetrics.xOffset,
-                baseline);
-  gfx.print(value);
-  gfx.setFont();
-}
-
-static void drawTemperatureAt(int x, int baseline, const char *temperature,
-                                const GFXfont *font, const GFXfont *unitFont,
-                                uint16_t accent) {
-  const TextMetrics temp = measureText(temperature, font);
-  const TextMetrics c = measureText("C", unitFont);
-  gfx.setFont(font);
-  gfx.setTextColor(accent);
-  gfx.setCursor(x - temp.xOffset, baseline);
+  gfx.setFont(&FreeSans24pt7b);
+  gfx.setTextColor(INK);
+  gfx.setCursor(cursorX, baseline);
   gfx.print(temperature);
   gfx.setFont();
 
-  const int degreeX = x + temp.width + 4;
-  const int degreeRadius = (font == &FreeSans24pt7b) ? 2 : 2;
-  const int degreeY = baseline - ((font == &FreeSans24pt7b) ? 20 : 15);
-  gfx.drawCircle(degreeX, degreeY, degreeRadius, accent);
-  gfx.setFont(unitFont);
+  const int degreeX = cursorX + temp.xOffset + temp.width + 3;
+  gfx.drawCircle(degreeX, baseline - 20, 2, accent);
+  gfx.setFont(&FreeSans18pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(degreeX + 6, baseline);
   gfx.print("C");
   gfx.setFont();
 }
 
-static void drawOutdoorHero() {
-  constexpr int X = 8;
-  constexpr int Y = 6;
-  constexpr int WIDE = 252;
-  gfx.fillRoundRect(X, Y, WIDE, 105, 13, OUT_PANEL);
-
-  drawTextAtCenter(X + WIDE / 2, 21, "OUTSIDE",
-                   &FreeSans9pt7b, MUTED);
-  const TextMetrics temp = measureText(OUTDOOR_DEMO.temperature,
-                                       &FreeSans24pt7b);
-  const TextMetrics c = measureText("C", &FreeSans18pt7b);
-  const int groupW = temp.width + 10 + c.width;
-  const int startX = X + (WIDE - groupW) / 2 - temp.xOffset;
-  drawTemperatureAt(startX, 66, OUTDOOR_DEMO.temperature,
-                    &FreeSans24pt7b, &FreeSans18pt7b, OUT_ACCENT);
-
-  drawMetricPair(X + 72, 100, "RH", OUTDOOR_DEMO.humidity,
-                 &FreeSans9pt7b, &FreeSansBold9pt7b, MUTED, INK);
-  drawMetricPair(X + 191, 100, "ABS", OUTDOOR_DEMO.absoluteHumidity,
-                 &FreeSans9pt7b, &FreeSansBold9pt7b, MUTED, INK);
+static void drawStationMetricCell(int x, int y, int width,
+                                  const char *label, const char *value) {
+  gfx.fillRoundRect(x, y, width, 34, 6, CELL);
+  drawTextAtCenter(x + width / 2, y + 12, label, &FreeSans9pt7b, MUTED);
+  drawTextAtCenter(x + width / 2, y + 29, value,
+                   &FreeSansBold9pt7b, INK);
 }
 
-static void drawIndoorCompact() {
-  constexpr int X = 270;
-  constexpr int Y = 6;
-  constexpr int PANEL_W = 150;
-  const int centerX = X + PANEL_W / 2;
-  gfx.fillRoundRect(X, Y, PANEL_W, 105, 13, IN_PANEL);
+static void drawStationZone(int x, const char *heading,
+                            const ClimateSnapshot &data, uint16_t accent) {
+  constexpr int ZONE_W = 200;
+  gfx.fillRoundRect(x, 5, ZONE_W, 108, 11, PANEL);
+  drawTextAtCenter(x + ZONE_W / 2, 20, heading, &FreeSans9pt7b, accent);
+  drawStationTemperature(x + ZONE_W / 2, data.temperature, accent);
 
-  drawTextAtCenter(centerX, 21, "INSIDE", &FreeSans9pt7b, MUTED);
-  const TextMetrics temp = measureText(INDOOR_DEMO.temperature,
-                                       &FreeSans18pt7b);
-  const TextMetrics c = measureText("C", &FreeSans12pt7b);
-  const int groupW = temp.width + 10 + c.width;
-  const int startX = centerX - groupW / 2;
-  drawTemperatureAt(startX, 55, INDOOR_DEMO.temperature,
-                    &FreeSans18pt7b, &FreeSans12pt7b, IN_ACCENT);
-
-  drawMetricPair(centerX, 80, "RH", INDOOR_DEMO.humidity,
-                 &FreeSans9pt7b, &FreeSansBold9pt7b, MUTED, INK);
-  drawMetricPair(centerX, 100, "ABS", INDOOR_DEMO.absoluteHumidity,
-                 &FreeSans9pt7b, &FreeSansBold9pt7b, MUTED, INK);
+  // Two identical metric cells in each zone form a consistent grid.
+  drawStationMetricCell(x + 8, 72, 88, "RH", data.humidity);
+  drawStationMetricCell(x + 104, 72, 88, "ABS. HUM.", data.absoluteHumidity);
 }
 
-static void drawSharedPressure() {
+static void drawStationPressure() {
+  gfx.fillRoundRect(8, 118, 412, 20, 7, PANEL);
   const TextMetrics label = measureText("PRESSURE", &FreeSans9pt7b);
-  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSansBold12pt7b);
+  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSansBold9pt7b);
   constexpr int GAP = 7;
-  const int totalW = label.width + GAP + value.width;
-  const int groupLeft = W / 2 - totalW / 2;
+  const int groupWidth = label.width + GAP + value.width;
+  const int groupLeft = W / 2 - groupWidth / 2;
 
   gfx.setFont(&FreeSans9pt7b);
   gfx.setTextColor(MUTED);
-  gfx.setCursor(groupLeft - label.xOffset, 135);
+  gfx.setCursor(groupLeft - label.xOffset, 132);
   gfx.print("PRESSURE");
-  gfx.setFont(&FreeSansBold12pt7b);
+  gfx.setFont(&FreeSansBold9pt7b);
   gfx.setTextColor(INK);
-  gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 135);
+  gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 132);
   gfx.print(PRESSURE_DEMO);
   gfx.setFont();
 }
 
 static void drawDashboardReadings() {
   gfx.fillScreen(PAGE);
-  drawOutdoorHero();
-  drawIndoorCompact();
-  drawSharedPressure();
+  drawStationZone(8, "OUTSIDE", OUTDOOR_DEMO, OUT_ACCENT);
+  drawStationZone(220, "INSIDE", INDOOR_DEMO, IN_ACCENT);
+  drawStationPressure();
 }
 
 static void drawDashboard() {
