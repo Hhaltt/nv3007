@@ -209,9 +209,9 @@ static void drawStationTemperature(int centerX, const char *temperature,
 
 static void drawStationMetricCell(int x, int y, int width,
                                   const char *label, const char *value) {
-  gfx.fillRoundRect(x, y, width, 36, 6, CELL);
-  drawTextAtCenter(x + width / 2, y + 12, label, &FreeSans9pt7b, MUTED);
-  drawTextAtCenter(x + width / 2, y + 31, value,
+  gfx.fillRoundRect(x, y, width, 42, 6, CELL);
+  drawTextAtCenter(x + width / 2, y + 13, label, &FreeSans9pt7b, MUTED);
+  drawTextAtCenter(x + width / 2, y + 36, value,
                    &FreeSansBold12pt7b, INK);
 }
 
@@ -226,11 +226,11 @@ static void drawStationZone(int x, const char *heading,
   gfx.setCursor(x + 13, 20);
   gfx.print(heading);
   gfx.setFont();
-  drawStationTemperature(x + ZONE_W / 2 + 10, data.temperature, accent);
+  drawStationTemperature(x + ZONE_W / 2 + 16, data.temperature, accent);
 
   // Two identical metric cells in each zone form a consistent grid.
-  drawStationMetricCell(x + 8, 71, 88, "RH", data.humidity);
-  drawStationMetricCell(x + 104, 71, 88, "ABS. HUM.", data.absoluteHumidity);
+  drawStationMetricCell(x + 8, 68, 86, "RH", data.humidity);
+  drawStationMetricCell(x + 106, 68, 86, "ABS. HUM.", data.absoluteHumidity);
 }
 
 static void drawStationPressure() {
