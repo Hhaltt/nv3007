@@ -189,7 +189,7 @@ static void drawStationTemperature(int centerX, const char *temperature,
   const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
   const TextMetrics c = measureText("C", &FreeSans18pt7b);
   const int groupWidth = temp.width + 10 + c.width;
-  const int baseline = 55;
+  const int baseline = 50;
   const int cursorX = centerX - groupWidth / 2 - temp.xOffset;
 
   gfx.setFont(&FreeSans24pt7b);
@@ -199,7 +199,7 @@ static void drawStationTemperature(int centerX, const char *temperature,
   gfx.setFont();
 
   const int degreeX = cursorX + temp.xOffset + temp.width + 3;
-  gfx.drawCircle(degreeX, baseline - 20, 2, accent);
+  gfx.drawCircle(degreeX, baseline - 20, 4, accent);
   gfx.setFont(&FreeSans18pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(degreeX + 6, baseline);
@@ -208,11 +208,12 @@ static void drawStationTemperature(int centerX, const char *temperature,
 }
 
 static void drawStationMetricCell(int x, int y, int width,
-                                  const char *label, const char *value) {
+                                  const char *label, const char *value,
+                                  uint16_t valueColor) {
   gfx.fillRoundRect(x, y, width, 42, 6, CELL);
   drawTextAtCenter(x + width / 2, y + 13, label, &FreeSans9pt7b, MUTED);
   drawTextAtCenter(x + width / 2, y + 36, value,
-                   &FreeSansBold12pt7b, INK);
+                   &FreeSans12pt7b, valueColor);
 }
 
 static void drawStationZone(int x, const char *heading,
@@ -229,8 +230,8 @@ static void drawStationZone(int x, const char *heading,
   drawStationTemperature(x + ZONE_W / 2 + 16, data.temperature, accent);
 
   // Two identical metric cells in each zone form a consistent grid.
-  drawStationMetricCell(x + 8, 68, 86, "RH", data.humidity);
-  drawStationMetricCell(x + 106, 68, 86, "ABS. HUM.", data.absoluteHumidity);
+  drawStationMetricCell(x + 8, 68, 86, "RH", data.humidity, accent);
+  drawStationMetricCell(x + 106, 68, 86, "ABS. HUM.", data.absoluteHumidity, accent);
 }
 
 static void drawStationPressure() {
