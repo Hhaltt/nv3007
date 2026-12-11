@@ -244,7 +244,7 @@ static void drawScaledTemperatureText(const char *text, int x, int baseline,
   }
 }
 
-static void drawStationTemperature(int centerX, const char *temperature,
+static void drawStationTemperature(int rightEdgeX, const char *temperature,
                                    uint16_t accent) {
   const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
   const TextMetrics c = measureText("C", &FreeSans18pt7b);
@@ -252,7 +252,7 @@ static void drawStationTemperature(int centerX, const char *temperature,
   const int scaledXOffset = scaleTempPixel(temp.xOffset);
   const int groupWidth = scaledWidth + 13 + c.width;
   const int baseline = 50;
-  const int cursorX = centerX - groupWidth / 2 - scaledXOffset;
+  const int cursorX = rightEdgeX - groupWidth - scaledXOffset;
 
   drawScaledTemperatureText(temperature, cursorX, baseline,
                             &FreeSans24pt7b, accent);
@@ -269,15 +269,15 @@ static void drawStationTemperature(int centerX, const char *temperature,
 static void drawStationMetricCell(int x, int y, int width,
                                   const char *label, const char *value,
                                   uint16_t valueColor) {
-  gfx.fillRoundRect(x, y, width, 44, 7, CELL);
-  drawTextAtCenter(x + width / 2, y + 13, label, &FreeSans9pt7b, MUTED);
+  gfx.fillRoundRect(x, y, width, 48, 6, CELL);
+  drawTextAtCenter(x + width / 2, y + 14, label, &FreeSans9pt7b, MUTED);
 
   // Fit longer MQTT readings, such as "22.2 g/m3", inside the value cell.
   const TextMetrics valueMetrics = measureText(value, &FreeSans12pt7b);
   const GFXfont *valueFont = (valueMetrics.width <= width - 12)
                                  ? &FreeSans12pt7b
                                  : &FreeSans9pt7b;
-  drawTextAtCenter(x + width / 2, y + 37, value, valueFont, valueColor);
+  drawTextAtCenter(x + width / 2, y + 39, value, valueFont, valueColor);
 }
 
 static void drawStationZone(int x, const char *heading,
@@ -291,11 +291,11 @@ static void drawStationZone(int x, const char *heading,
   gfx.setCursor(x + 13, 20);
   gfx.print(heading);
   gfx.setFont();
-  drawStationTemperature(x + ZONE_W / 2 + 16, data.temperature, accent);
+  drawStationTemperature(x + ZONE_W - 13, data.temperature, accent);
 
   // Two identical metric cells in each zone form a consistent grid.
-  drawStationMetricCell(x + 8, 66, 74, "RH", data.humidity, accent);
-  drawStationMetricCell(x + 90, 66, 102, "ABS. HUM.",
+  drawStationMetricCell(x + 8, 65, 88, "RH", data.humidity, accent);
+  drawStationMetricCell(x + 104, 65, 88, "ABS. HUM.",
                         data.absoluteHumidity, accent);
 }
 
