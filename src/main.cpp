@@ -184,21 +184,73 @@ static constexpr uint16_t MUTED = 0x9D15;
 static constexpr uint16_t OUT_ACCENT = 0x5DFF;
 static constexpr uint16_t IN_ACCENT = 0xFEA0;
 
+static constexpr int TEMP_SCALE_NUM = 6;
+static constexpr int TEMP_SCALE_DEN = 5;
+
+static int scaleTempPixel(int value) {
+  return (value * TEMP_SCALE_NUM) / TEMP_SCALE_DEN;
+}
+
+// Scale the regular 24pt GFX glyphs slightly without switching to a bold face.
+static void drawScaledTemperatureText(const char *text, int x, int baseline,
+                                      const GFXfont *font, uint16_t color) {
+  int penX = 0;
+  for (const char *ch = text; *ch; ++ch) {
+    const uint8_t code = static_cast<uint8_t>(*ch);
+    if (code < font->first || code > font->last) continue;
+
+    const uint16_t glyphIndex = code - font->first;
+    const uint16_t bitmapOffset =
+        pgm_read_word(&font->glyph[glyphIndex].bitmapOffset);
+    const uint8_t glyphW = pgm_read_byte(&font->glyph[glyphIndex].width);
+    const uint8_t glyphH = pgm_read_byte(&font->glyph[glyphIndex].height);
+    const uint8_t xAdvance = pgm_read_byte(&font->glyph[glyphIndex].xAdvance);
+    const int8_t xOffset =
+        static_cast<int8_t>(pgm_read_byte(&font->glyph[glyphIndex].xOffset));
+    const int8_t yOffset =
+        static_cast<int8_t>(pgm_read_byte(&font->glyph[glyphIndex].yOffset));
+
+    uint16_t byteOffset = bitmapOffset;
+    uint8_t bits = 0;
+    uint8_t bitsLeft = 0;
+    for (uint8_t row = 0; row < glyphH; ++row) {
+      for (uint8_t col = 0; col < glyphW; ++col) {
+        if (!bitsLeft) {
+          bits = pgm_read_byte(&font->bitmap[byteOffset++]);
+          bitsLeft = 8;
+        }
+        const bool set = bits & 0x80;
+        bits <<= 1;
+        --bitsLeft;
+        if (!set) continue;
+
+        const int sx = penX + xOffset + col;
+        const int sy = yOffset + row;
+        const int dx = scaleTempPixel(sx);
+        const int dy = scaleTempPixel(sy);
+        const int dw = scaleTempPixel(sx + 1) - dx;
+        const int dh = scaleTempPixel(sy + 1) - dy;
+        gfx.fillRect(x + dx, baseline + dy, dw, dh, color);
+      }
+    }
+    penX += xAdvance;
+  }
+}
+
 static void drawStationTemperature(int centerX, const char *temperature,
                                    uint16_t accent) {
-  const TextMetrics temp = measureText(temperature, &FreeSansBold24pt7b);
+  const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
   const TextMetrics c = measureText("C", &FreeSans18pt7b);
-  const int groupWidth = temp.width + 13 + c.width;
+  const int scaledWidth = scaleTempPixel(temp.width);
+  const int scaledXOffset = scaleTempPixel(temp.xOffset);
+  const int groupWidth = scaledWidth + 13 + c.width;
   const int baseline = 50;
-  const int cursorX = centerX - groupWidth / 2 - temp.xOffset;
+  const int cursorX = centerX - groupWidth / 2 - scaledXOffset;
 
-  gfx.setFont(&FreeSansBold24pt7b);
-  gfx.setTextColor(accent);
-  gfx.setCursor(cursorX, baseline);
-  gfx.print(temperature);
-  gfx.setFont();
+  drawScaledTemperatureText(temperature, cursorX, baseline,
+                            &FreeSans24pt7b, accent);
 
-  const int degreeX = cursorX + temp.xOffset + temp.width + 7;
+  const int degreeX = cursorX + scaledXOffset + scaledWidth + 7;
   gfx.fillCircle(degreeX, baseline - 23, 4, accent);
   gfx.setFont(&FreeSans18pt7b);
   gfx.setTextColor(accent);
