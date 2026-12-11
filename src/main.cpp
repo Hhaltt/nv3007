@@ -4,7 +4,6 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSans12pt7b.h>
-#include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
 
@@ -237,7 +236,7 @@ static void drawStationZone(int x, const char *heading,
 static void drawStationPressure() {
   gfx.fillRoundRect(8, 118, 412, 20, 7, PANEL);
   const TextMetrics label = measureText("PRESSURE", &FreeSans9pt7b);
-  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSansBold12pt7b);
+  const TextMetrics value = measureText(PRESSURE_DEMO, &FreeSans12pt7b);
   constexpr int GAP = 7;
   const int groupWidth = label.width + GAP + value.width;
   const int groupLeft = W / 2 - groupWidth / 2;
@@ -246,7 +245,7 @@ static void drawStationPressure() {
   gfx.setTextColor(MUTED);
   gfx.setCursor(groupLeft - label.xOffset, 133);
   gfx.print("PRESSURE");
-  gfx.setFont(&FreeSansBold12pt7b);
+  gfx.setFont(&FreeSans12pt7b);
   gfx.setTextColor(INK);
   gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 133);
   gfx.print(PRESSURE_DEMO);
