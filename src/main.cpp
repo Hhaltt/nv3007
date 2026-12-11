@@ -427,13 +427,10 @@ static void drawDashboardReadings() {
 }
 
 static void drawDashboard() {
-  if (!drawBitmapBackground()) {
-    gfx.fillScreen(BLACK);
-    Serial.println("ERROR: dashboard PNG decode failed");
-  } else {
-    Serial.println("Dashboard PNG decoded: 428x142");
-    drawDashboardReadings();
-  }
+  // Do not decode the legacy PNG background: it contains the old labels and
+  // graphics. Start from a clean solid canvas so nothing can show through.
+  gfx.fillScreen(NAVY);
+  drawDashboardReadings();
   lcdFlush();
 }
 
