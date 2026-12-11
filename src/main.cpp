@@ -175,13 +175,13 @@ static const ClimateSnapshot OUTDOOR_DEMO = {"-23,5", "78%", "6.6 g/m3"};
 static const ClimateSnapshot INDOOR_DEMO  = {"22,2", "45%", "8.7 g/m3"};
 static const char *PRESSURE_DEMO = "748 mmHg";
 
-static constexpr uint16_t PAGE = 0xFFFF;
-static constexpr uint16_t OUT_PANEL = 0xEFFF;
-static constexpr uint16_t IN_PANEL = 0xFEF4;
-static constexpr uint16_t INK = 0x2127;
-static constexpr uint16_t MUTED = 0x630C;
-static constexpr uint16_t OUT_ACCENT = 0x1596;
-static constexpr uint16_t IN_ACCENT = 0xC248;
+static constexpr uint16_t PAGE = 0x0862;       // deep midnight blue
+static constexpr uint16_t OUT_PANEL = 0x10A4;  // blue-teal
+static constexpr uint16_t IN_PANEL = 0x2127;   // soft slate
+static constexpr uint16_t INK = 0xF7DE;        // warm white
+static constexpr uint16_t MUTED = 0x9D15;      // soft grey
+static constexpr uint16_t OUT_ACCENT = 0x5DFF; // clear aqua
+static constexpr uint16_t IN_ACCENT = 0xFEA0;  // warm amber
 
 static void drawMetricPair(int centerX, int baseline,
                            const char *label, const char *value,
