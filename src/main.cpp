@@ -277,7 +277,7 @@ static void drawStationMetricCell(int x, int y, int width,
   const GFXfont *valueFont = (valueMetrics.width <= width - 12)
                                  ? &FreeSans12pt7b
                                  : &FreeSans9pt7b;
-  drawTextAtCenter(x + width / 2, y + 36, value, valueFont, valueColor);
+  drawTextAtCenter(x + width / 2, y + 37, value, valueFont, valueColor);
 }
 
 static void drawStationZone(int x, const char *heading,
