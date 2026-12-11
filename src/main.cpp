@@ -187,18 +187,18 @@ static void drawStationTemperature(int centerX, const char *temperature,
                                    uint16_t accent) {
   const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
   const TextMetrics c = measureText("C", &FreeSans18pt7b);
-  const int groupWidth = temp.width + 10 + c.width;
+  const int groupWidth = temp.width + 13 + c.width;
   const int baseline = 50;
   const int cursorX = centerX - groupWidth / 2 - temp.xOffset;
 
   gfx.setFont(&FreeSans24pt7b);
-  gfx.setTextColor(INK);
+  gfx.setTextColor(accent);
   gfx.setCursor(cursorX, baseline);
   gfx.print(temperature);
   gfx.setFont();
 
-  const int degreeX = cursorX + temp.xOffset + temp.width + 3;
-  gfx.drawCircle(degreeX, baseline - 20, 4, accent);
+  const int degreeX = cursorX + temp.xOffset + temp.width + 7;
+  gfx.fillCircle(degreeX, baseline - 20, 4, accent);
   gfx.setFont(&FreeSans18pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(degreeX + 6, baseline);
