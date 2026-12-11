@@ -361,7 +361,7 @@ static void drawCustomPlus(int x, int centerY, uint16_t color) {
   gfx.fillRect(x - 1, centerY - 5, 2, 11, color);
 }
 
-// ---------------------- Open two-column climate dashboard ----------------------
+// ---------------------- Text-first two-column climate dashboard ----------------------
 // Demo data is isolated here for later MQTT replacement.
 struct ClimateSnapshot {
   const char *temperature;
@@ -369,7 +369,7 @@ struct ClimateSnapshot {
   const char *absoluteHumidity;
 };
 
-static const ClimateSnapshot OUTDOOR_DEMO = {"+8.4", "78%", "6.6 g/m3"};
+static const ClimateSnapshot OUTDOOR_DEMO = {"-23.5", "78%", "6.6 g/m3"};
 static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3"};
 static const char *PRESSURE_DEMO = "748 mmHg";
 
@@ -379,60 +379,28 @@ static constexpr uint16_t MUTED = 0x9D15;
 static constexpr uint16_t MINT = 0x6F5A;
 static constexpr uint16_t AMBER = 0xFEA0;
 
-static void drawStreetIcon(int cx, int cy, uint16_t color) {
-  // A compact road mark, drawn as two clean lines and a dashed center.
-  gfx.drawLine(cx - 9, cy + 10, cx - 4, cy - 9, color);
-  gfx.drawLine(cx - 8, cy + 10, cx - 3, cy - 9, color);
-  gfx.drawLine(cx + 9, cy + 10, cx + 4, cy - 9, color);
-  gfx.drawLine(cx + 8, cy + 10, cx + 3, cy - 9, color);
-  gfx.drawFastVLine(cx, cy - 7, 4, WHITE);
-  gfx.drawFastVLine(cx, cy, 4, WHITE);
-  gfx.drawFastVLine(cx, cy + 7, 3, WHITE);
+static void drawColumnHeading(int centerX, const char *heading,
+                              uint16_t accent) {
+  drawTextAtCenter(centerX, 17, heading, &FreeSansBold9pt7b, accent);
+  gfx.fillRoundRect(centerX - 17, 23, 34, 2, 1, accent);
 }
 
-static void drawHouseIcon(int cx, int cy, uint16_t color) {
-  gfx.drawLine(cx - 10, cy - 1, cx, cy - 10, color);
-  gfx.drawLine(cx, cy - 10, cx + 10, cy - 1, color);
-  gfx.drawLine(cx - 7, cy - 3, cx - 7, cy + 9, color);
-  gfx.drawLine(cx + 7, cy - 3, cx + 7, cy + 9, color);
-  gfx.drawFastHLine(cx - 7, cy + 9, 15, color);
-  gfx.drawRect(cx - 2, cy + 2, 5, 7, color);
-}
-
-static void drawTemperatureGroup(int columnX, bool isOutdoor,
-                                const ClimateSnapshot &data, uint16_t accent) {
-  constexpr int COLUMN_W = 202;
-  constexpr int ICON_W = 22;
-  constexpr int GAP = 10;
-
-  const GFXfont *font = &FreeSansBold24pt7b;
-  TextMetrics temp = measureText(data.temperature, font);
+static void drawCenteredTemperature(int centerX, const char *temperature,
+                                    uint16_t accent) {
+  const TextMetrics temp = measureText(temperature, &FreeSansBold24pt7b);
   const TextMetrics c = measureText("C", &FreeSansBold18pt7b);
-  int textW = temp.xOffset + temp.width + 11 + c.xOffset + c.width;
-  if (ICON_W + GAP + textW > COLUMN_W - 12) {
-    font = &FreeSansBold18pt7b;
-    temp = measureText(data.temperature, font);
-    textW = temp.xOffset + temp.width + 11 + c.xOffset + c.width;
-  }
+  const int totalW = temp.width + 11 + c.width;
+  const int baseline = 59;
+  const int cursorX = centerX - totalW / 2 - temp.xOffset;
 
-  const int groupW = ICON_W + GAP + textW;
-  const int groupLeft = columnX + (COLUMN_W - groupW) / 2;
-  const int iconX = groupLeft + ICON_W / 2;
-  const int baseline = 57;
-  const int iconY = 38;
-  if (isOutdoor) drawStreetIcon(iconX, iconY, accent);
-  else drawHouseIcon(iconX, iconY, accent);
-
-  const int tempX = groupLeft + ICON_W + GAP;
-  gfx.setFont(font);
+  gfx.setFont(&FreeSansBold24pt7b);
   gfx.setTextColor(accent);
-  gfx.setCursor(tempX, baseline);
-  gfx.print(data.temperature);
+  gfx.setCursor(cursorX, baseline);
+  gfx.print(temperature);
   gfx.setFont();
 
-  const int degreeX = tempX + temp.xOffset + temp.width + 4;
-  const int degreeY = baseline - (font == &FreeSansBold24pt7b ? 20 : 15);
-  gfx.drawCircle(degreeX, degreeY, 3, accent);
+  const int degreeX = cursorX + temp.xOffset + temp.width + 4;
+  gfx.drawCircle(degreeX, baseline - 20, 3, accent);
   gfx.setFont(&FreeSansBold18pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(degreeX + 7, baseline);
@@ -440,33 +408,14 @@ static void drawTemperatureGroup(int columnX, bool isOutdoor,
   gfx.setFont();
 }
 
-static void drawInlineMetrics(int centerX, int baseline,
-                              const ClimateSnapshot &data) {
-  const TextMetrics rhLabel = measureText("RH", &FreeSansBold9pt7b);
-  const TextMetrics rhValue = measureText(data.humidity, &FreeSansBold9pt7b);
-  const TextMetrics absLabel = measureText("ABS", &FreeSansBold9pt7b);
-  const TextMetrics absValue = measureText(data.absoluteHumidity, &FreeSansBold9pt7b);
-  constexpr int GAP = 4;
-  constexpr int DOT_SLOT = 13;
-  const int totalW = rhLabel.width + GAP + rhValue.width + DOT_SLOT +
-                     absLabel.width + GAP + absValue.width;
-  int x = centerX - totalW / 2;
-
-  drawText9(x, baseline, "RH", MUTED);
-  x += rhLabel.width + GAP;
+static void drawColumnMetric(int x, int rightEdge, int baseline,
+                             const char *label, const char *value) {
+  drawText9(x, baseline, label, MUTED);
+  const TextMetrics m = measureText(value, &FreeSansBold9pt7b);
   gfx.setFont(&FreeSansBold9pt7b);
   gfx.setTextColor(WHITE);
-  gfx.setCursor(x, baseline);
-  gfx.print(data.humidity);
-  gfx.setFont();
-  x += rhValue.width + DOT_SLOT;
-  gfx.fillCircle(x - DOT_SLOT / 2, baseline - 4, 2, MINT);
-  drawText9(x, baseline, "ABS", MUTED);
-  x += absLabel.width + GAP;
-  gfx.setFont(&FreeSansBold9pt7b);
-  gfx.setTextColor(WHITE);
-  gfx.setCursor(x, baseline);
-  gfx.print(data.absoluteHumidity);
+  gfx.setCursor(rightEdge - m.width, baseline);
+  gfx.print(value);
   gfx.setFont();
 }
 
@@ -476,6 +425,7 @@ static void drawSharedPressure() {
   constexpr int GAP = 8;
   const int totalW = label.width + GAP + value.width;
   const int x = W / 2 - totalW / 2;
+
   drawText9(x, 134, "PRESSURE", MUTED);
   gfx.setFont(&FreeSansBold9pt7b);
   gfx.setTextColor(WHITE);
@@ -486,14 +436,22 @@ static void drawSharedPressure() {
 
 static void drawDashboardReadings() {
   gfx.fillScreen(NAVY);
-  gfx.drawFastVLine(214, 12, 96, LINE);
-  gfx.drawFastHLine(8, 75, W - 16, LINE);
+  gfx.drawFastVLine(214, 8, 104, LINE);
+  gfx.drawFastHLine(8, 68, W - 16, LINE);
   gfx.drawFastHLine(8, 115, W - 16, LINE);
 
-  drawTemperatureGroup(8, true, OUTDOOR_DEMO, MINT);
-  drawTemperatureGroup(218, false, INDOOR_DEMO, AMBER);
-  drawInlineMetrics(109, 101, OUTDOOR_DEMO);
-  drawInlineMetrics(319, 101, INDOOR_DEMO);
+  drawColumnHeading(109, "OUTSIDE", MINT);
+  drawColumnHeading(319, "INSIDE", AMBER);
+  drawCenteredTemperature(109, OUTDOOR_DEMO.temperature, MINT);
+  drawCenteredTemperature(319, INDOOR_DEMO.temperature, AMBER);
+
+  drawColumnMetric(22, 198, 88, "HUMIDITY", OUTDOOR_DEMO.humidity);
+  drawColumnMetric(22, 198, 106, "ABS. HUMIDITY",
+                   OUTDOOR_DEMO.absoluteHumidity);
+  drawColumnMetric(232, 408, 88, "HUMIDITY", INDOOR_DEMO.humidity);
+  drawColumnMetric(232, 408, 106, "ABS. HUMIDITY",
+                   INDOOR_DEMO.absoluteHumidity);
+
   drawSharedPressure();
 }
 
