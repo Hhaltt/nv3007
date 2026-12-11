@@ -6,6 +6,7 @@
 #include <Fonts/FreeSans12pt7b.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
 
 // ESP32-C3 SuperMini + NV3007 142x428 SPI module
 // Logical layout is 428x142 landscape.
@@ -171,8 +172,8 @@ struct ClimateSnapshot {
   const char *absoluteHumidity;
 };
 
-static const ClimateSnapshot OUTDOOR_DEMO = {"-23,5", "78%", "6.6 g/m3"};
-static const ClimateSnapshot INDOOR_DEMO  = {"22,2", "45%", "8.7 g/m3"};
+static const ClimateSnapshot OUTDOOR_DEMO = {"-23.5", "78%", "6.6 g/m3"};
+static const ClimateSnapshot INDOOR_DEMO  = {"22.2", "45%", "8.7 g/m3"};
 static const char *PRESSURE_DEMO = "748 mmHg";
 
 static constexpr uint16_t PAGE = 0x0862;
@@ -185,20 +186,20 @@ static constexpr uint16_t IN_ACCENT = 0xFEA0;
 
 static void drawStationTemperature(int centerX, const char *temperature,
                                    uint16_t accent) {
-  const TextMetrics temp = measureText(temperature, &FreeSans24pt7b);
+  const TextMetrics temp = measureText(temperature, &FreeSansBold24pt7b);
   const TextMetrics c = measureText("C", &FreeSans18pt7b);
   const int groupWidth = temp.width + 13 + c.width;
   const int baseline = 50;
   const int cursorX = centerX - groupWidth / 2 - temp.xOffset;
 
-  gfx.setFont(&FreeSans24pt7b);
+  gfx.setFont(&FreeSansBold24pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(cursorX, baseline);
   gfx.print(temperature);
   gfx.setFont();
 
   const int degreeX = cursorX + temp.xOffset + temp.width + 7;
-  gfx.fillCircle(degreeX, baseline - 20, 4, accent);
+  gfx.fillCircle(degreeX, baseline - 23, 4, accent);
   gfx.setFont(&FreeSans18pt7b);
   gfx.setTextColor(accent);
   gfx.setCursor(degreeX + 6, baseline);
