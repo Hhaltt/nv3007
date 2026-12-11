@@ -20,3 +20,7 @@ Use 3.3 V logic. The sketch uses the NV3007 initialization sequence from the wor
 ## Build
 
 Open the repository in PlatformIO and build/upload environment `esp32-c3-devkitm-1`.
+
+## Dashboard data
+
+The demo readings live in the mutable `DashboardData dashboardData` object in `src/main.cpp`. Display drawing reads from this model, so future MQTT callbacks can update the values without changing the rendering code. MQTT itself is not connected yet.
