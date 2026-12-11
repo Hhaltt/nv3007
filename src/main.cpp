@@ -194,21 +194,28 @@ static int scaleTempPixel(int value) {
 // Scale the regular 24pt GFX glyphs slightly without switching to a bold face.
 static void drawScaledTemperatureText(const char *text, int x, int baseline,
                                       const GFXfont *font, uint16_t color) {
+  const uint16_t first = pgm_read_word(&font->first);
+  const uint16_t last = pgm_read_word(&font->last);
+  const GFXglyph *glyphs =
+      static_cast<const GFXglyph *>(pgm_read_ptr(&font->glyph));
+  const uint8_t *bitmap =
+      static_cast<const uint8_t *>(pgm_read_ptr(&font->bitmap));
+
   int penX = 0;
   for (const char *ch = text; *ch; ++ch) {
     const uint8_t code = static_cast<uint8_t>(*ch);
-    if (code < font->first || code > font->last) continue;
+    if (code < first || code > last) continue;
 
-    const uint16_t glyphIndex = code - font->first;
+    const uint16_t glyphIndex = code - first;
     const uint16_t bitmapOffset =
-        pgm_read_word(&font->glyph[glyphIndex].bitmapOffset);
-    const uint8_t glyphW = pgm_read_byte(&font->glyph[glyphIndex].width);
-    const uint8_t glyphH = pgm_read_byte(&font->glyph[glyphIndex].height);
-    const uint8_t xAdvance = pgm_read_byte(&font->glyph[glyphIndex].xAdvance);
+        pgm_read_word(&glyphs[glyphIndex].bitmapOffset);
+    const uint8_t glyphW = pgm_read_byte(&glyphs[glyphIndex].width);
+    const uint8_t glyphH = pgm_read_byte(&glyphs[glyphIndex].height);
+    const uint8_t xAdvance = pgm_read_byte(&glyphs[glyphIndex].xAdvance);
     const int8_t xOffset =
-        static_cast<int8_t>(pgm_read_byte(&font->glyph[glyphIndex].xOffset));
+        static_cast<int8_t>(pgm_read_byte(&glyphs[glyphIndex].xOffset));
     const int8_t yOffset =
-        static_cast<int8_t>(pgm_read_byte(&font->glyph[glyphIndex].yOffset));
+        static_cast<int8_t>(pgm_read_byte(&glyphs[glyphIndex].yOffset));
 
     uint16_t byteOffset = bitmapOffset;
     uint8_t bits = 0;
@@ -216,7 +223,7 @@ static void drawScaledTemperatureText(const char *text, int x, int baseline,
     for (uint8_t row = 0; row < glyphH; ++row) {
       for (uint8_t col = 0; col < glyphW; ++col) {
         if (!bitsLeft) {
-          bits = pgm_read_byte(&font->bitmap[byteOffset++]);
+          bits = pgm_read_byte(&bitmap[byteOffset++]);
           bitsLeft = 8;
         }
         const bool set = bits & 0x80;
