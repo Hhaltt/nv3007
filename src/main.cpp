@@ -493,11 +493,22 @@ static String htmlEscape(const String &s) {
 }
 static void page() {
   String h = F("<!doctype html><html lang='uk'><meta name='viewport' content='width=device-width,initial-scale=1'><meta charset='utf-8'><title>NV3007 налаштування</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}</style><main><h1>NV3007</h1><p>Налаштування Wi‑Fi та MQTT</p><form method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач (якщо потрібен)</label><input name='user'><label>MQTT пароль (якщо потрібен)</label><input name='pass' type='password'><button>Зберегти і перезапустити</button></form><p class='hint'>Повідомлення в топіку має бути JSON з полями temp, humidity_pct, pressure_mmhg, abs_humidity_gm3, out_temp_c, out_humidity_pct та out_abs_humidity_gm3.</p></main></html>");
+  prefs.begin("nv3007", true);
+  String savedSsid=prefs.getString("ssid",""), savedHost=prefs.getString("host","");
+  String savedTopic=prefs.getString("topic",""), savedUser=prefs.getString("user","");
+  uint16_t savedPort=prefs.getUShort("port",1883);
+  prefs.end();
+  h.replace("name='ssid' required", "name='ssid' value='"+htmlEscape(savedSsid)+"' required");
+  h.replace("name='host' required", "name='host' value='"+htmlEscape(savedHost)+"' required");
+  h.replace("name='topic' required", "name='topic' value='"+htmlEscape(savedTopic)+"' required");
+  h.replace("name='user'", "name='user' value='"+htmlEscape(savedUser)+"'");
+  h.replace("name='port' type='number' value='1883'", "name='port' type='number' value='"+String(savedPort)+"'");
   web.send(200, "text/html; charset=utf-8", h);
 }
 static void saveSettings() {
   prefs.begin("nv3007", false);
-  prefs.putString("ssid", web.arg("ssid")); prefs.putString("wifi", web.arg("wifi"));
+  prefs.putString("ssid", web.arg("ssid"));
+  if(web.arg("wifi").length()) prefs.putString("wifi", web.arg("wifi"));
   prefs.putString("host", web.arg("host")); prefs.putString("topic", web.arg("topic"));
   prefs.putString("user", web.arg("user")); prefs.putString("pass", web.arg("pass"));
   prefs.putUShort("port", (uint16_t)web.arg("port").toInt());
