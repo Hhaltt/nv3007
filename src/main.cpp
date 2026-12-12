@@ -510,7 +510,8 @@ static void saveSettings() {
   prefs.putString("ssid", web.arg("ssid"));
   if(web.arg("wifi").length()) prefs.putString("wifi", web.arg("wifi"));
   prefs.putString("host", web.arg("host")); prefs.putString("topic", web.arg("topic"));
-  prefs.putString("user", web.arg("user"));\n  if(web.arg("pass").length()) prefs.putString("pass", web.arg("pass"));
+  prefs.putString("user", web.arg("user"));
+  if(web.arg("pass").length()) prefs.putString("pass", web.arg("pass"));
   prefs.putUShort("port", (uint16_t)web.arg("port").toInt());
   prefs.end();
   web.send(200, "text/html; charset=utf-8", "<meta charset='utf-8'><p>Збережено. Пристрій перезапускається…</p>");
@@ -547,7 +548,7 @@ static void loadSettings() {
   if(!portalMode) mqtt.setServer(mqttHost,mqttPort);
 }
 static void mqttMessage(char *topic, uint8_t *payload, unsigned int length) {
-  StaticJsonDocument<1024> doc;
+  JsonDocument doc;
   if(deserializeJson(doc,payload,length)){Serial.println("MQTT: invalid JSON");return;}
   liveTemp=doc["temp"].is<float>() ? doc["temp"].as<float>() : doc["temp_aht_c"].as<float>();
   liveHum=doc["hum"].is<float>() ? doc["hum"].as<float>() : doc["humidity_pct"].as<float>();
