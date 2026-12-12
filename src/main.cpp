@@ -45,7 +45,7 @@ static WiFiClient netClient;
 static PubSubClient mqtt(netClient);
 static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass[64] = "";
 static uint16_t mqttPort = 1883;
-static bool portalMode = false, haveReading = false;
+static bool portalMode = false, haveReading = false, apRunning = false;
 static const char *wifiStatusName(wl_status_t status) {
   switch(status) {
     case WL_IDLE_STATUS: return "IDLE";
@@ -427,27 +427,31 @@ static void loadSettings() {
   Serial.printf("SSID: %s | password configured: %s\n",ssid.c_str(),wifi.length()?"yes":"no");
   if(portalMode) {
     WiFi.mode(WIFI_AP);
-    bool apStarted=WiFi.softAP("NV3007-Setup");
-    Serial.printf("Setup AP start: %s | IP: %s\n",apStarted?"OK":"FAILED",WiFi.softAPIP().toString().c_str());
+    apRunning=WiFi.softAP("NV3007-Setup");
+    Serial.printf("Setup AP start: %s | IP: %s\n",apRunning?"OK":"FAILED",WiFi.softAPIP().toString().c_str());
     Serial.println("Connect to NV3007-Setup, then open http://192.168.4.1");
   } else {
-    WiFi.mode(WIFI_STA); Serial.printf("Calling WiFi.begin() for %s\n",ssid.c_str());
+    // Keep the setup AP alive while joining the configured Wi-Fi network.
+    WiFi.mode(WIFI_AP_STA);
+    apRunning=WiFi.softAP("NV3007-Setup");
+    Serial.printf("Setup AP start: %s | IP: %s\n",apRunning?"OK":"FAILED",WiFi.softAPIP().toString().c_str());
+    Serial.printf("Calling WiFi.begin() for %s\n",ssid.c_str());
     WiFi.begin(ssid.c_str(),wifi.c_str());
     uint32_t t=millis();
     while(WiFi.status()!=WL_CONNECTED&&millis()-t<20000) {
-      delay(1000); Serial.printf("Wi-Fi wait: %s (%d)\n",wifiStatusName(WiFi.status()),(int)WiFi.status());
+      delay(1000);
+      Serial.printf("Wi-Fi wait: %s (%d)\n",wifiStatusName(WiFi.status()),(int)WiFi.status());
     }
     Serial.printf("Wi-Fi result: %s (%d)\n",wifiStatusName(WiFi.status()),(int)WiFi.status());
     if(WiFi.status()==WL_CONNECTED) {
-      Serial.printf("Connected. IP: %s | RSSI: %d dBm\n",WiFi.localIP().toString().c_str(),WiFi.RSSI());
-      Serial.printf("Settings page: http://%s/\n",WiFi.localIP().toString().c_str());
+      Serial.printf("Station connected. IP: %s | RSSI: %d dBm\n",WiFi.localIP().toString().c_str(),WiFi.RSSI());
+      Serial.printf("Settings page on LAN: http://%s/\n",WiFi.localIP().toString().c_str());
     } else {
-      Serial.println("Station connection failed; starting setup AP fallback");
-      WiFi.mode(WIFI_AP); bool apStarted=WiFi.softAP("NV3007-Setup"); portalMode=true;
-      Serial.printf("Setup AP start: %s | IP: %s\n",apStarted?"OK":"FAILED",WiFi.softAPIP().toString().c_str());
+      portalMode=true; // Keep serving settings over the still-running AP.
+      Serial.println("Station connection failed; setup AP remains available at http://192.168.4.1");
     }
   }
-  Serial.printf("MQTT config: host=%s port=%u topic=%s user=%s\n",mqttHost[0]?mqttHost:"(empty)",mqttPort,mqttTopic[0]?mqttTopic:"(empty)",mqttUser[0]?mqttUser:"(none)");
+  Serial.printf("MQTT config: host=%s port=%u topic=%s user=%s\n",mqttHost[0]?mqttHost:"(empty)",mqttPort,mqttTopic[0]?mqttTopic:"(empty)",mqttUser[0]?"(set)":"(none)");
   startWeb();
   if(!portalMode)mqtt.setServer(mqttHost,mqttPort);
 }
@@ -515,7 +519,7 @@ void loop() {
     diagAt=millis();
     Serial.printf("[diag] Wi-Fi=%s(%d)",wifiStatusName(WiFi.status()),(int)WiFi.status());
     if(WiFi.status()==WL_CONNECTED)Serial.printf(" ip=%s rssi=%d",WiFi.localIP().toString().c_str(),WiFi.RSSI());
-    if(portalMode)Serial.printf(" AP=%s clients=%u",WiFi.softAPIP().toString().c_str(),WiFi.softAPgetStationNum());
+    if(apRunning)Serial.printf(" AP=%s clients=%u",WiFi.softAPIP().toString().c_str(),WiFi.softAPgetStationNum());
     Serial.printf(" MQTT=%s(%d) reading=%s heap=%u\n",mqtt.connected()?"connected":mqttStateName(mqtt.state()),mqtt.state(),haveReading?"yes":"no",(unsigned)ESP.getFreeHeap());
   }
   delay(5);
