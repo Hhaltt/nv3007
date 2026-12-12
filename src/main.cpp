@@ -510,7 +510,7 @@ static void saveSettings() {
   prefs.putString("ssid", web.arg("ssid"));
   if(web.arg("wifi").length()) prefs.putString("wifi", web.arg("wifi"));
   prefs.putString("host", web.arg("host")); prefs.putString("topic", web.arg("topic"));
-  prefs.putString("user", web.arg("user")); prefs.putString("pass", web.arg("pass"));
+  prefs.putString("user", web.arg("user"));\n  if(web.arg("pass").length()) prefs.putString("pass", web.arg("pass"));
   prefs.putUShort("port", (uint16_t)web.arg("port").toInt());
   prefs.end();
   web.send(200, "text/html; charset=utf-8", "<meta charset='utf-8'><p>Збережено. Пристрій перезапускається…</p>");
