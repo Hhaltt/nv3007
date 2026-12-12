@@ -45,7 +45,8 @@ static WiFiClient netClient;
 static PubSubClient mqtt(netClient);
 static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass[64] = "";
 static uint16_t mqttPort = 1883;
-static bool wifiConfigured = false, haveReading = false;
+static bool wifiConfigured = false, wifiPasswordConfigured = false, txPowerSet = false, haveReading = false;
+static char configuredSsid[64] = "";
 static const char *wifiStatusName(wl_status_t status) {
   switch(status) {
     case WL_IDLE_STATUS: return "IDLE";
@@ -422,11 +423,13 @@ static void loadSettings() {
   strlcpy(mqttHost,host.c_str(),sizeof(mqttHost)); strlcpy(mqttTopic,topic.c_str(),sizeof(mqttTopic));
   strlcpy(mqttUser,user.c_str(),sizeof(mqttUser)); strlcpy(mqttPass,pass.c_str(),sizeof(mqttPass));
   wifiConfigured=!ssid.isEmpty();
+  wifiPasswordConfigured=wifi.length()>0;
+  strlcpy(configuredSsid,ssid.c_str(),sizeof(configuredSsid));
   Serial.println("\n=== Network startup (station only; setup AP disabled) ===");
   Serial.printf("Wi-Fi config source: %s\n",WIFI_SSID[0]?"hardcoded fields":"saved settings");
   Serial.printf("SSID: %s | password configured: %s\n",ssid.length()?ssid.c_str():"(empty)",wifi.length()?"yes":"no");
   WiFi.mode(WIFI_STA);
-  bool txPowerSet=WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  txPowerSet=WiFi.setTxPower(WIFI_POWER_8_5dBm);
   Serial.printf("Wi-Fi TX power set to 8.5 dBm: %s\n",txPowerSet?"OK":"FAILED");
   if(wifiConfigured) {
     Serial.printf("Calling WiFi.begin() for %s\n",ssid.c_str());
@@ -516,7 +519,7 @@ void loop() {
   if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
   if(millis()-diagAt>=10000) {
     diagAt=millis();
-    Serial.printf("[diag] Wi-Fi=%s(%d)",wifiStatusName(WiFi.status()),(int)WiFi.status());
+    Serial.printf("[diag] SSID=%s source=%s password=%s TX=8.5dBm:%s Wi-Fi=%s(%d)",configuredSsid[0]?configuredSsid:"(empty)",WIFI_SSID[0]?"hardcoded":"saved",wifiPasswordConfigured?"set":"empty",txPowerSet?"OK":"FAILED",wifiStatusName(WiFi.status()),(int)WiFi.status());
     if(WiFi.status()==WL_CONNECTED)Serial.printf(" ip=%s rssi=%d",WiFi.localIP().toString().c_str(),WiFi.RSSI());
     Serial.printf(" MQTT=%s(%d) reading=%s heap=%u\n",mqtt.connected()?"connected":mqttStateName(mqtt.state()),mqtt.state(),haveReading?"yes":"no",(unsigned)ESP.getFreeHeap());
   }
