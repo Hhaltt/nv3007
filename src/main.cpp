@@ -475,13 +475,9 @@ static void drawDashboardReadings() {
 }
 
 static void drawDashboard() {
-  if (!drawBitmapBackground()) {
-    gfx.fillScreen(BLACK);
-    Serial.println("ERROR: dashboard PNG decode failed");
-  } else {
-    Serial.println("Dashboard PNG decoded: 428x142");
-    drawDashboardReadings();
-  }
+  // Render directly on a clean black canvas; do not draw the demo PNG background.
+  gfx.fillScreen(BLACK);
+  drawDashboardReadings();
   lcdFlush();
 }
 
