@@ -453,7 +453,8 @@ static void loadSettings() {
   startWeb();
   mqtt.setServer(mqttHost,mqttPort);
 }
-static void mqttMessage(char *,uint8_t *payload,unsigned int length) {
+static void mqttMessage(char *topic,uint8_t *payload,unsigned int length) {
+  Serial.printf("MQTT message received: topic=%s bytes=%u\n",topic,length);
   JsonDocument doc;
   if(deserializeJson(doc,payload,length)){Serial.println("MQTT: invalid JSON");return;}
   JsonVariantConst v=doc.as<JsonVariantConst>();
@@ -502,6 +503,8 @@ void setup() {
 
   Serial.println("NV3007 weather dashboard");
   loadSettings();
+  bool mqttBufferReady=mqtt.setBufferSize(1024);
+  Serial.printf("MQTT receive buffer 1024 bytes: %s\n",mqttBufferReady?"OK":"FAILED");
   mqtt.setCallback(mqttMessage);
   drawDashboard();
   Serial.println("Dashboard rendered");
