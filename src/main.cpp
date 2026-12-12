@@ -488,7 +488,8 @@ static void ensureMqtt() {
 
 void setup() {
   Serial.begin(115200);
-  delay(300);
+  delay(1500); // Give native USB CDC time to enumerate before boot diagnostics.
+  Serial.println("\n=== NV3007 boot ===");
 
   pinMode(PIN_CS, OUTPUT);
   pinMode(PIN_DC, OUTPUT);
