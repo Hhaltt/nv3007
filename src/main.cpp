@@ -47,6 +47,10 @@ static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass
 static uint16_t mqttPort = 1883;
 static bool portalMode = false, haveReading = false;
 
+// Fill these in to connect directly to Wi-Fi without using the setup AP.
+static constexpr char WIFI_SSID[] = "";
+static constexpr char WIFI_PASSWORD[] = "";
+
 static void cmd(uint8_t c, const uint8_t *d = nullptr, size_t n = 0) {
   SPI.beginTransaction(lcdSPI);
   digitalWrite(PIN_CS, LOW);
@@ -391,6 +395,7 @@ static void loadSettings() {
   String host=prefs.getString("host",""),topic=prefs.getString("topic","");
   String user=prefs.getString("user",""),pass=prefs.getString("pass","");
   String ssid=prefs.getString("ssid",""),wifi=prefs.getString("wifi","");
+  if(WIFI_SSID[0]) { ssid=WIFI_SSID; wifi=WIFI_PASSWORD; }
   mqttPort=prefs.getUShort("port",1883); prefs.end();
   strlcpy(mqttHost,host.c_str(),sizeof(mqttHost)); strlcpy(mqttTopic,topic.c_str(),sizeof(mqttTopic));
   strlcpy(mqttUser,user.c_str(),sizeof(mqttUser)); strlcpy(mqttPass,pass.c_str(),sizeof(mqttPass));
