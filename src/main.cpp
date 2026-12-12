@@ -426,6 +426,8 @@ static void loadSettings() {
   Serial.printf("Wi-Fi config source: %s\n",WIFI_SSID[0]?"hardcoded fields":"saved settings");
   Serial.printf("SSID: %s | password configured: %s\n",ssid.length()?ssid.c_str():"(empty)",wifi.length()?"yes":"no");
   WiFi.mode(WIFI_STA);
+  bool txPowerSet=WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  Serial.printf("Wi-Fi TX power set to 8.5 dBm: %s\n",txPowerSet?"OK":"FAILED");
   if(wifiConfigured) {
     Serial.printf("Calling WiFi.begin() for %s\n",ssid.c_str());
     WiFi.begin(ssid.c_str(),wifi.c_str());
