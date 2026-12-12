@@ -454,7 +454,19 @@ static void drawDashboardText(const DashboardText &item) {
 }
 
 static void drawDashboardReadings() {
-  for (const DashboardText &item : DASHBOARD_TEXT) {
+  DashboardText rows[sizeof(DASHBOARD_TEXT) / sizeof(DASHBOARD_TEXT[0])];
+  memcpy(rows, DASHBOARD_TEXT, sizeof(rows));
+  char indoorTemp[16], indoorHum[32], pressure[24], outdoorTemp[16], outdoorHum[32];
+  if (haveReading) {
+    snprintf(indoorTemp, sizeof(indoorTemp), "%+.1f", liveTemp);
+    snprintf(indoorHum, sizeof(indoorHum), "%.0f%% / %.1f g/m3", liveHum, liveAbsHum);
+    snprintf(pressure, sizeof(pressure), "%.1f mmHg", livePress);
+    snprintf(outdoorTemp, sizeof(outdoorTemp), "%+.1f", liveOutTemp);
+    snprintf(outdoorHum, sizeof(outdoorHum), "%.0f%% / %.1f", liveOutHum, liveOutAbsHum);
+    rows[0].text = indoorTemp; rows[1].text = indoorHum; rows[2].text = pressure;
+    rows[3].text = outdoorTemp; rows[4].text = outdoorHum;
+  }
+  for (const DashboardText &item : rows) {
     drawDashboardText(item);
   }
 
@@ -517,7 +529,7 @@ static void loadSettings() {
     uint32_t started=millis();
     while(WiFi.status()!=WL_CONNECTED && millis()-started<20000){delay(300);Serial.print(".");}
     Serial.println();
-    if(WiFi.status()==WL_CONNECTED) Serial.printf("Settings page: http://%s/\\n",WiFi.localIP().toString().c_str());
+    if(WiFi.status()==WL_CONNECTED) Serial.printf("Settings page: http://%s/\n",WiFi.localIP().toString().c_str());
     else { WiFi.mode(WIFI_AP); WiFi.softAP("NV3007-Setup"); portalMode=true; Serial.println("Wi-Fi failed; setup AP at 192.168.4.1"); }
   }
   startWeb();
@@ -526,21 +538,21 @@ static void loadSettings() {
 static void mqttMessage(char *topic, uint8_t *payload, unsigned int length) {
   StaticJsonDocument<1024> doc;
   if(deserializeJson(doc,payload,length)){Serial.println("MQTT: invalid JSON");return;}
-  liveTemp=doc["temp"] | doc["temp_aht_c"] | NAN;
-  liveHum=doc["hum"] | doc["humidity_pct"] | NAN;
-  livePress=doc["press"] | doc["pressure_mmhg"] | NAN;
-  liveAbsHum=doc["abs_humidity_gm3"] | NAN;
-  liveOutTemp=doc["out_temp"] | doc["out_temp_c"] | NAN;
-  liveOutHum=doc["out_humidity_pct"] | NAN;
-  liveOutAbsHum=doc["out_abs_humidity_gm3"] | NAN;
+  liveTemp=doc["temp"].is<float>() ? doc["temp"].as<float>() : doc["temp_aht_c"].as<float>();
+  liveHum=doc["hum"].is<float>() ? doc["hum"].as<float>() : doc["humidity_pct"].as<float>();
+  livePress=doc["press"].is<float>() ? doc["press"].as<float>() : doc["pressure_mmhg"].as<float>();
+  liveAbsHum=doc["abs_humidity_gm3"].as<float>();
+  liveOutTemp=doc["out_temp"].is<float>() ? doc["out_temp"].as<float>() : doc["out_temp_c"].as<float>();
+  liveOutHum=doc["out_humidity_pct"].as<float>();
+  liveOutAbsHum=doc["out_abs_humidity_gm3"].as<float>();
   haveReading=isfinite(liveTemp)&&isfinite(liveHum)&&isfinite(livePress);
-  Serial.printf("MQTT data received (%u bytes)\\n",length);
+  Serial.printf("MQTT data received (%u bytes)\n",length);
 }
 static void ensureMqtt() {
   if(portalMode || WiFi.status()!=WL_CONNECTED || mqttHost[0]==0 || mqttTopic[0]==0 || mqtt.connected()) return;
   String clientId="nv3007-"+String((uint32_t)ESP.getEfuseMac(),HEX);
   bool ok = mqttUser[0] ? mqtt.connect(clientId.c_str(),mqttUser,mqttPass) : mqtt.connect(clientId.c_str());
-  if(ok){mqtt.subscribe(mqttTopic); Serial.printf("MQTT connected; subscribed: %s\\n",mqttTopic);}
+  if(ok){mqtt.subscribe(mqttTopic); Serial.printf("MQTT connected; subscribed: %s\n",mqttTopic);}
 }
 
 void setup() {
@@ -559,10 +571,20 @@ void setup() {
   lcdInit();
 
   Serial.println("NV3007 weather dashboard");
+  loadSettings();
+  mqtt.setCallback(mqttMessage);
   drawDashboard();
   Serial.println("Dashboard rendered");
 }
 
 void loop() {
-  delay(1000);
+  web.handleClient();
+  static uint32_t lastMqttAttempt=0;
+  if(!portalMode && !mqtt.connected() && millis()-lastMqttAttempt>=5000) {
+    lastMqttAttempt=millis(); ensureMqtt();
+  }
+  if(!portalMode) mqtt.loop();
+  static uint32_t redrawAt=0;
+  if(haveReading && millis()-redrawAt>=5000) { drawDashboard(); redrawAt=millis(); }
+  delay(5);
 }
