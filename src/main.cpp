@@ -429,8 +429,8 @@ static void loadSettings() {
   Serial.printf("Wi-Fi config source: %s\n",WIFI_SSID[0]?"hardcoded fields":"saved settings");
   Serial.printf("SSID: %s | password configured: %s\n",ssid.length()?ssid.c_str():"(empty)",wifi.length()?"yes":"no");
   WiFi.mode(WIFI_STA);
-  txPowerSet=WiFi.setTxPower(WIFI_POWER_8_5dBm);
-  Serial.printf("Wi-Fi TX power set to 8.5 dBm: %s\n",txPowerSet?"OK":"FAILED");
+  txPowerSet=WiFi.setTxPower(WIFI_POWER_17dBm);
+  Serial.printf("Wi-Fi TX power set to 17 dBm: %s\n",txPowerSet?"OK":"FAILED");
   if(wifiConfigured) {
     Serial.printf("Calling WiFi.begin() for %s\n",ssid.c_str());
     WiFi.begin(ssid.c_str(),wifi.c_str());
@@ -522,7 +522,7 @@ void loop() {
   if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
   if(millis()-diagAt>=10000) {
     diagAt=millis();
-    Serial.printf("[diag] SSID=%s source=%s password=%s TX=8.5dBm:%s Wi-Fi=%s(%d)",configuredSsid[0]?configuredSsid:"(empty)",WIFI_SSID[0]?"hardcoded":"saved",wifiPasswordConfigured?"set":"empty",txPowerSet?"OK":"FAILED",wifiStatusName(WiFi.status()),(int)WiFi.status());
+    Serial.printf("[diag] SSID=%s source=%s password=%s TX=17dBm:%s Wi-Fi=%s(%d)",configuredSsid[0]?configuredSsid:"(empty)",WIFI_SSID[0]?"hardcoded":"saved",wifiPasswordConfigured?"set":"empty",txPowerSet?"OK":"FAILED",wifiStatusName(WiFi.status()),(int)WiFi.status());
     if(WiFi.status()==WL_CONNECTED)Serial.printf(" ip=%s rssi=%d",WiFi.localIP().toString().c_str(),WiFi.RSSI());
     Serial.printf(" MQTT=%s(%d) reading=%s heap=%u\n",mqtt.connected()?"connected":mqttStateName(mqtt.state()),mqtt.state(),haveReading?"yes":"no",(unsigned)ESP.getFreeHeap());
   }
