@@ -1,4 +1,9 @@
 #include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Fonts/FreeSans9pt7b.h>
@@ -33,6 +38,14 @@ public:
   }
 };
 Canvas gfx;
+
+static Preferences prefs;
+static WebServer web(80);
+static WiFiClient netClient;
+static PubSubClient mqtt(netClient);
+static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass[64] = "";
+static uint16_t mqttPort = 1883;
+static bool portalMode = false, haveReading = false;
 
 static void cmd(uint8_t c, const uint8_t *d = nullptr, size_t n = 0) {
   SPI.beginTransaction(lcdSPI);
@@ -179,9 +192,9 @@ struct DashboardData {
 // Demo values are kept in one mutable data model. An MQTT callback can update
 // these buffers later without coupling message parsing to the display code.
 static DashboardData dashboardData = {
-  {"-23.5", "78%", "6.6 g/m3"},
-  {"22.2", "45%", "8.7 g/m3"},
-  "748 mmHg"
+  {"--", "--", "-- g/m3"},
+  {"--", "--", "-- g/m3"},
+  "-- mmHg"
 };
 
 static constexpr uint16_t PAGE = 0x0023;
@@ -338,6 +351,86 @@ static void drawDashboard() {
   lcdFlush();
 }
 
+
+static String htmlEscape(const String &s) {
+  String o; o.reserve(s.length());
+  for(char c:s){if(c=='&')o+="&amp;";else if(c=='<')o+="&lt;";else if(c=='>')o+="&gt;";else if(c=='"')o+="&quot;";else o+=c;}
+  return o;
+}
+static void page() {
+  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}</style><main><h1>NV3007</h1><p>Налаштування Wi‑Fi та MQTT</p><form method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (залиште порожнім, щоб не змінювати)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><button>Зберегти і перезапустити</button></form><p class='hint'>Підтримуються поля temp, hum, press, abs_humidity_gm3, out_temp_c, out_humidity_pct та out_abs_humidity_gm3.</p></main></html>");
+  prefs.begin("nv3007",true);
+  String ssid=prefs.getString("ssid",""),host=prefs.getString("host",""),topic=prefs.getString("topic",""),user=prefs.getString("user","");
+  uint16_t port=prefs.getUShort("port",1883); prefs.end();
+  h.replace("name='ssid' required","name='ssid' value='"+htmlEscape(ssid)+"' required");
+  h.replace("name='host' required","name='host' value='"+htmlEscape(host)+"' required");
+  h.replace("name='topic' required","name='topic' value='"+htmlEscape(topic)+"' required");
+  h.replace("name='user'","name='user' value='"+htmlEscape(user)+"'");
+  h.replace("name='port' type='number' value='1883'","name='port' type='number' value='"+String(port)+"'");
+  web.send(200,"text/html; charset=utf-8",h);
+}
+static void saveSettings() {
+  prefs.begin("nv3007",false);
+  prefs.putString("ssid",web.arg("ssid"));
+  if(web.arg("wifi").length())prefs.putString("wifi",web.arg("wifi"));
+  prefs.putString("host",web.arg("host")); prefs.putString("topic",web.arg("topic"));
+  prefs.putString("user",web.arg("user"));
+  if(web.arg("pass").length())prefs.putString("pass",web.arg("pass"));
+  prefs.putUShort("port",(uint16_t)web.arg("port").toInt());
+  prefs.end();
+  web.send(200,"text/html; charset=utf-8","<meta charset='utf-8'><p>Збережено. Перезапуск…</p>");
+  delay(700); ESP.restart();
+}
+static void startWeb() {
+  web.on("/",HTTP_GET,page); web.on("/save",HTTP_POST,saveSettings);
+  web.onNotFound([](){web.sendHeader("Location","/",true);web.send(302,"text/plain","");});
+  web.begin();
+}
+static void loadSettings() {
+  prefs.begin("nv3007",true);
+  String host=prefs.getString("host",""),topic=prefs.getString("topic","");
+  String user=prefs.getString("user",""),pass=prefs.getString("pass","");
+  String ssid=prefs.getString("ssid",""),wifi=prefs.getString("wifi","");
+  mqttPort=prefs.getUShort("port",1883); prefs.end();
+  strlcpy(mqttHost,host.c_str(),sizeof(mqttHost)); strlcpy(mqttTopic,topic.c_str(),sizeof(mqttTopic));
+  strlcpy(mqttUser,user.c_str(),sizeof(mqttUser)); strlcpy(mqttPass,pass.c_str(),sizeof(mqttPass));
+  portalMode=ssid.isEmpty();
+  if(portalMode){WiFi.mode(WIFI_AP);WiFi.softAP("NV3007-Setup");Serial.println("Setup AP: NV3007-Setup, http://192.168.4.1");}
+  else {
+    WiFi.mode(WIFI_STA);WiFi.begin(ssid.c_str(),wifi.c_str());Serial.print("Connecting Wi-Fi");
+    uint32_t t=millis();while(WiFi.status()!=WL_CONNECTED&&millis()-t<20000){delay(300);Serial.print(".");}Serial.println();
+    if(WiFi.status()==WL_CONNECTED)Serial.printf("Settings page: http://%s/\n",WiFi.localIP().toString().c_str());
+    else {WiFi.mode(WIFI_AP);WiFi.softAP("NV3007-Setup");portalMode=true;Serial.println("Wi-Fi failed; setup AP at 192.168.4.1");}
+  }
+  startWeb(); if(!portalMode)mqtt.setServer(mqttHost,mqttPort);
+}
+static void mqttMessage(char *,uint8_t *payload,unsigned int length) {
+  JsonDocument doc;
+  if(deserializeJson(doc,payload,length)){Serial.println("MQTT: invalid JSON");return;}
+  JsonVariantConst v=doc.as<JsonVariantConst>();
+  float temp=v["temp"].is<float>()?v["temp"].as<float>():v["temp_aht_c"].as<float>();
+  float hum=v["hum"].is<float>()?v["hum"].as<float>():v["humidity_pct"].as<float>();
+  float press=v["press"].is<float>()?v["press"].as<float>():v["pressure_mmhg"].as<float>();
+  float outTemp=v["out_temp"].is<float>()?v["out_temp"].as<float>():v["out_temp_c"].as<float>();
+  float outHum=v["out_humidity_pct"].as<float>();
+  float absHum=v["abs_humidity_gm3"].as<float>(),outAbs=v["out_abs_humidity_gm3"].as<float>();
+  if(!isfinite(temp)||!isfinite(hum)||!isfinite(press)){Serial.println("MQTT: required values missing");return;}
+  snprintf(dashboardData.inside.temperature,sizeof(dashboardData.inside.temperature),"%.1f",temp);
+  snprintf(dashboardData.inside.humidity,sizeof(dashboardData.inside.humidity),"%.0f%%",hum);
+  snprintf(dashboardData.inside.absoluteHumidity,sizeof(dashboardData.inside.absoluteHumidity),"%.1f g/m3",absHum);
+  snprintf(dashboardData.outside.temperature,sizeof(dashboardData.outside.temperature),"%.1f",outTemp);
+  snprintf(dashboardData.outside.humidity,sizeof(dashboardData.outside.humidity),"%.0f%%",outHum);
+  snprintf(dashboardData.outside.absoluteHumidity,sizeof(dashboardData.outside.absoluteHumidity),"%.1f g/m3",outAbs);
+  snprintf(dashboardData.pressure,sizeof(dashboardData.pressure),"%.1f mmHg",press);
+  haveReading=true;Serial.printf("MQTT update received (%u bytes)\n",length);
+}
+static void ensureMqtt() {
+  if(portalMode||WiFi.status()!=WL_CONNECTED||!mqttHost[0]||!mqttTopic[0]||mqtt.connected())return;
+  String id="nv3007-"+String((uint32_t)ESP.getEfuseMac(),HEX);
+  bool ok=mqttUser[0]?mqtt.connect(id.c_str(),mqttUser,mqttPass):mqtt.connect(id.c_str());
+  if(ok){mqtt.subscribe(mqttTopic);Serial.printf("MQTT subscribed: %s\n",mqttTopic);}
+}
+
 void setup() {
   Serial.begin(115200);
   delay(300);
@@ -354,10 +447,18 @@ void setup() {
   lcdInit();
 
   Serial.println("NV3007 weather dashboard");
+  loadSettings();
+  mqtt.setCallback(mqttMessage);
   drawDashboard();
   Serial.println("Dashboard rendered");
 }
 
 void loop() {
-  delay(1000);
+  web.handleClient();
+  static uint32_t lastAttempt=0;
+  if(!portalMode&&!mqtt.connected()&&millis()-lastAttempt>=5000){lastAttempt=millis();ensureMqtt();}
+  if(!portalMode)mqtt.loop();
+  static uint32_t redrawAt=0;
+  if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
+  delay(5);
 }
