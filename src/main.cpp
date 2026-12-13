@@ -162,6 +162,29 @@ static void lcdFlush() {
   SPI.endTransaction();
 }
 
+static void lcdFlushLogicalRect(uint16_t lx1,uint16_t ly1,uint16_t lx2,uint16_t ly2) {
+  const uint16_t px1=ly1, px2=ly2;
+  const uint16_t py1=W-1-lx2, py2=W-1-lx1;
+  setWindow(px1,py1,px2,py2);
+  uint8_t line[H*2];
+  const size_t bytes=(size_t)(px2-px1+1)*2;
+  SPI.beginTransaction(lcdSPI);
+  digitalWrite(PIN_CS,LOW);
+  digitalWrite(PIN_DC,LOW); SPI.transfer(0x2C);
+  digitalWrite(PIN_DC,HIGH);
+  for(int py=py1;py<=py2;++py) {
+    const int logicalX=W-1-py;
+    for(int px=px1;px<=px2;++px) {
+      const uint16_t c=fb[(size_t)px*W+logicalX];
+      line[(px-px1)*2]=c>>8;
+      line[(px-px1)*2+1]=c&0xFF;
+    }
+    SPI.transferBytes(line,nullptr,bytes);
+  }
+  digitalWrite(PIN_CS,HIGH);
+  SPI.endTransaction();
+}
+
 // Shared text measurement helpers.
 struct TextMetrics {
   int16_t xOffset;
@@ -349,13 +372,13 @@ static void drawPressureTrend(int x,int y,uint16_t color,int8_t direction) {
     gfx.drawLine(x+6,y,x+2,y-4,color); gfx.drawLine(x+6,y,x+2,y+4,color);
   }
 }
-static void drawWifiIcon(int cx,int cy,uint16_t color) {
+static void drawWifiIcon(int cx,int cy,uint16_t color,uint8_t dotRadius) {
   gfx.drawLine(cx-8,cy-3,cx-5,cy-6,color); gfx.drawLine(cx-5,cy-6,cx,cy-8,color);
   gfx.drawLine(cx,cy-8,cx+5,cy-6,color); gfx.drawLine(cx+5,cy-6,cx+8,cy-3,color);
   gfx.drawLine(cx-5,cy,cx-3,cy-2,color); gfx.drawLine(cx-3,cy-2,cx,cy-3,color);
   gfx.drawLine(cx,cy-3,cx+3,cy-2,color); gfx.drawLine(cx+3,cy-2,cx+5,cy,color);
   gfx.drawLine(cx-2,cy+2,cx,cy+1,color); gfx.drawLine(cx,cy+1,cx+2,cy+2,color);
-  gfx.fillCircle(cx,cy+5,1,color);
+  gfx.fillCircle(cx,cy+5,dotRadius,color);
 }
 static void drawStationPressure() {
   gfx.fillRoundRect(8, 118, 412, 20, 7, PANEL);
@@ -377,7 +400,8 @@ static void drawStationPressure() {
   const uint16_t statusColor=(WiFi.status()==WL_CONNECTED)
       ? (mqtt.connected()?0x07E0:0xFFE0) : 0xF800;
   drawPressureTrend(groupLeft-12,128,pressureTrendReady?INK:MUTED,pressureTrendDirection);
-  drawWifiIcon(405,128,statusColor);
+  const uint8_t pulseRadii[4]={1,2,3,2};
+  drawWifiIcon(405,128,statusColor,pulseRadii[(millis()/220)%4]);
 }
 
 static void drawDashboardReadings() {
@@ -609,6 +633,7 @@ void setup() {
 void loop() {
   web.handleClient();
   static uint32_t lastAttempt=0,lastWifiAttempt=0,redrawAt=0;
+  static uint8_t previousWifiFrame=255;
   if(WiFi.status()!=WL_CONNECTED) {
     ntpStarted=false;
     if(wifiConfigured&&millis()-lastWifiAttempt>=15000){lastWifiAttempt=millis();WiFi.reconnect();}
@@ -624,5 +649,14 @@ void loop() {
   static uint32_t clockCheckAt=0;
   if(millis()-clockCheckAt>=1000){clockCheckAt=millis();applyScheduledBrightness();}
   if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
+  const uint8_t frame=(millis()/220)%4;
+  if(frame!=previousWifiFrame) {
+    previousWifiFrame=frame;
+    const uint8_t radii[4]={1,2,3,2};
+    const uint16_t color=wifiNow?(mqttNow?0x07E0:0xFFE0):0xF800;
+    gfx.fillRect(396,119,19,19,PANEL);
+    drawWifiIcon(405,128,color,radii[frame]);
+    lcdFlushLogicalRect(396,119,414,137);
+  }
   delay(5);
 }
