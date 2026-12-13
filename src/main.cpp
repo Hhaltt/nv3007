@@ -4,6 +4,7 @@
 #include <Preferences.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
+#include <time.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Fonts/FreeSans9pt7b.h>
@@ -47,7 +48,11 @@ static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass
 static uint16_t mqttPort = 1883;
 static bool wifiConfigured = false, haveReading = false;
 static bool previousDisplayWifi = false, previousDisplayMqtt = false;
-static uint8_t displayBrightness = 180;
+static uint8_t dayBrightness = 180, nightBrightness = 40, appliedBrightness = 255;
+static uint16_t nightStartMinute = 22 * 60, nightEndMinute = 7 * 60;
+static char ntpServer[96] = "pool.ntp.org";
+static char timezoneRule[96] = "EET-2EEST,M3.5.0/3,M10.5.0/4";
+static bool ntpStarted = false;
 
 // Fill these in to connect directly to Wi-Fi without using the setup AP.
 static constexpr char WIFI_SSID[] = "";
@@ -374,18 +379,58 @@ static String htmlEscape(const String &s) {
   for(char c:s){if(c=='&')o+="&amp;";else if(c=='<')o+="&lt;";else if(c=='>')o+="&gt;";else if(c=='"')o+="&quot;";else o+=c;}
   return o;
 }
+static uint16_t parseTimeField(const String &value,uint16_t fallback) {
+  if(value.length()<5) return fallback;
+  int hour=value.substring(0,2).toInt(), minute=value.substring(3,5).toInt();
+  if(hour<0||hour>23||minute<0||minute>59) return fallback;
+  return (uint16_t)(hour*60+minute);
+}
+static String formatTimeField(uint16_t value) {
+  char text[6]; snprintf(text,sizeof(text),"%02u:%02u",value/60,value%60); return String(text);
+}
+static void beginNtpSync() {
+  if(WiFi.status()!=WL_CONNECTED) { ntpStarted=false; return; }
+  configTzTime(timezoneRule,ntpServer);
+  ntpStarted=true;
+}
+static void applyScheduledBrightness() {
+  uint8_t target=dayBrightness;
+  time_t now=time(nullptr);
+  if(now>1704067200) {
+    struct tm localTime;
+    if(localtime_r(&now,&localTime)) {
+      uint16_t current=(uint16_t)(localTime.tm_hour*60+localTime.tm_min);
+      bool night=(nightStartMinute<nightEndMinute)
+        ? (current>=nightStartMinute&&current<nightEndMinute)
+        : (current>=nightStartMinute||current<nightEndMinute);
+      if(night) target=nightBrightness;
+    }
+  }
+  if(target!=appliedBrightness) {
+    analogWrite(PIN_BL,target);
+    appliedBrightness=target;
+  }
+}
 static void page() {
-  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}input[type=range]{padding:0}</style><main><h1>NV3007</h1><p>Налаштування Wi‑Fi та MQTT</p><form method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (залиште порожнім, щоб не змінювати)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><label>Яскравість підсвітки (20–255)</label><input name='brightness' type='range' min='20' max='255' value='180'><button>Зберегти і перезапустити</button></form><p class='hint'>Підтримуються поля temp, hum, press, abs_humidity_gm3, out_temp_c, out_humidity_pct та out_abs_humidity_gm3.</p></main></html>");
+  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}input[type=range]{padding:0}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}</style><main><h1>NV3007</h1><p>Wi‑Fi, MQTT, час і підсвітка</p><form name='settings' method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (порожнє поле не змінює пароль)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><label>NTP сервер</label><input name='ntp' value='pool.ntp.org'><label>Часовий пояс POSIX (правило літнього часу)</label><input name='tz' value='EET-2EEST,M3.5.0/3,M10.5.0/4'><label>Денна яскравість</label><input name='brightness_day' type='range' min='20' max='255' value='180' onchange='applyBrightness()'><label>Нічна яскравість</label><input name='brightness_night' type='range' min='20' max='255' value='40' onchange='applyBrightness()'><label>Початок нічного режиму</label><input name='night_start' type='time' value='22:00'><label>Кінець нічного режиму</label><input name='night_end' type='time' value='07:00'><button>Зберегти налаштування</button></form><p class='hint'>Яскравість застосовується одразу при відпусканні повзунка. Інші параметри застосуються після збереження та перезапуску.</p></main><script>function applyBrightness(){const f=document.forms.settings;fetch('/brightness?day='+f.brightness_day.value+'&night='+f.brightness_night.value)}</script></html>");
   prefs.begin("nv3007",true);
   String ssid=prefs.getString("ssid",""),host=prefs.getString("host",""),topic=prefs.getString("topic",""),user=prefs.getString("user","");
   uint16_t port=prefs.getUShort("port",1883);
-  uint8_t brightness=prefs.getUChar("brightness",180); prefs.end();
+  uint8_t day=prefs.getUChar("brightness_day",180),night=prefs.getUChar("brightness_night",40);
+  uint16_t start=prefs.getUShort("night_start",22*60),end=prefs.getUShort("night_end",7*60);
+  String ntp=prefs.getString("ntp","pool.ntp.org"),tz=prefs.getString("tz","EET-2EEST,M3.5.0/3,M10.5.0/4");
+  prefs.end();
   h.replace("name='ssid' required","name='ssid' value='"+htmlEscape(ssid)+"' required");
   h.replace("name='host' required","name='host' value='"+htmlEscape(host)+"' required");
   h.replace("name='topic' required","name='topic' value='"+htmlEscape(topic)+"' required");
   h.replace("name='user'","name='user' value='"+htmlEscape(user)+"'");
   h.replace("name='port' type='number' value='1883'","name='port' type='number' value='"+String(port)+"'");
-  h.replace("name='brightness' type='range' min='20' max='255' value='180'","name='brightness' type='range' min='20' max='255' value='"+String(brightness)+"'");
+  h.replace("name='ntp' value='pool.ntp.org'","name='ntp' value='"+htmlEscape(ntp)+"'");
+  h.replace("name='tz' value='EET-2EEST,M3.5.0/3,M10.5.0/4'","name='tz' value='"+htmlEscape(tz)+"'");
+  h.replace("name='brightness_day' type='range' min='20' max='255' value='180'","name='brightness_day' type='range' min='20' max='255' value='"+String(day)+"'");
+  h.replace("name='brightness_night' type='range' min='20' max='255' value='40'","name='brightness_night' type='range' min='20' max='255' value='"+String(night)+"'");
+  h.replace("name='night_start' type='time' value='22:00'","name='night_start' type='time' value='"+formatTimeField(start)+"'");
+  h.replace("name='night_end' type='time' value='07:00'","name='night_end' type='time' value='"+formatTimeField(end)+"'");
   web.send(200,"text/html; charset=utf-8",h);
 }
 static void saveSettings() {
@@ -396,14 +441,29 @@ static void saveSettings() {
   prefs.putString("user",web.arg("user"));
   if(web.arg("pass").length())prefs.putString("pass",web.arg("pass"));
   prefs.putUShort("port",(uint16_t)web.arg("port").toInt());
-  int brightness=constrain(web.arg("brightness").toInt(),20,255);
-  prefs.putUChar("brightness",(uint8_t)brightness);
+  prefs.putString("ntp",web.arg("ntp"));
+  prefs.putString("tz",web.arg("tz"));
+  prefs.putUChar("brightness_day",(uint8_t)constrain(web.arg("brightness_day").toInt(),20,255));
+  prefs.putUChar("brightness_night",(uint8_t)constrain(web.arg("brightness_night").toInt(),20,255));
+  prefs.putUShort("night_start",parseTimeField(web.arg("night_start"),22*60));
+  prefs.putUShort("night_end",parseTimeField(web.arg("night_end"),7*60));
   prefs.end();
   web.send(200,"text/html; charset=utf-8","<meta charset='utf-8'><p>Збережено. Перезапуск…</p>");
   delay(700); ESP.restart();
 }
+static void updateBrightnessLive() {
+  if(web.hasArg("day")) dayBrightness=(uint8_t)constrain(web.arg("day").toInt(),20,255);
+  if(web.hasArg("night")) nightBrightness=(uint8_t)constrain(web.arg("night").toInt(),20,255);
+  prefs.begin("nv3007",false);
+  prefs.putUChar("brightness_day",dayBrightness);
+  prefs.putUChar("brightness_night",nightBrightness);
+  prefs.end();
+  applyScheduledBrightness();
+  web.send(200,"text/plain","OK");
+}
 static void startWeb() {
   web.on("/",HTTP_GET,page); web.on("/save",HTTP_POST,saveSettings);
+  web.on("/brightness",HTTP_GET,updateBrightnessLive);
   web.onNotFound([](){web.sendHeader("Location","/",true);web.send(302,"text/plain","");});
   web.begin();
 }
@@ -411,8 +471,14 @@ static void loadSettings() {
   prefs.begin("nv3007",true);
   String host=prefs.getString("host",""),topic=prefs.getString("topic","");
   String user=prefs.getString("user",""),pass=prefs.getString("pass","");
+  String ntp=prefs.getString("ntp","pool.ntp.org"),tz=prefs.getString("tz","EET-2EEST,M3.5.0/3,M10.5.0/4");
   String ssid=prefs.getString("ssid",""),wifi=prefs.getString("wifi","");
-  displayBrightness=prefs.getUChar("brightness",180);
+  dayBrightness=prefs.getUChar("brightness_day",180);
+  nightBrightness=prefs.getUChar("brightness_night",40);
+  nightStartMinute=prefs.getUShort("night_start",22*60);
+  nightEndMinute=prefs.getUShort("night_end",7*60);
+  strlcpy(ntpServer,ntp.c_str(),sizeof(ntpServer));
+  strlcpy(timezoneRule,tz.c_str(),sizeof(timezoneRule));
   if(WIFI_SSID[0]) { ssid=WIFI_SSID; wifi=WIFI_PASSWORD; }
   mqttPort=prefs.getUShort("port",1883); prefs.end();
   strlcpy(mqttHost,host.c_str(),sizeof(mqttHost)); strlcpy(mqttTopic,topic.c_str(),sizeof(mqttTopic));
@@ -430,7 +496,9 @@ static void loadSettings() {
     Serial.printf("Wi-Fi connected: %s\n",WiFi.localIP().toString().c_str());
   else
     Serial.println("Wi-Fi not connected");
-  analogWrite(PIN_BL,displayBrightness);
+  appliedBrightness=255;
+  applyScheduledBrightness();
+  if(WiFi.status()==WL_CONNECTED) beginNtpSync();
   startWeb();
   mqtt.setServer(mqttHost,mqttPort);
 }
@@ -486,9 +554,10 @@ void setup() {
 void loop() {
   web.handleClient();
   static uint32_t lastAttempt=0,lastWifiAttempt=0,redrawAt=0;
-  if(WiFi.status()!=WL_CONNECTED&&wifiConfigured&&millis()-lastWifiAttempt>=15000) {
-    lastWifiAttempt=millis(); WiFi.reconnect();
-  }
+  if(WiFi.status()!=WL_CONNECTED) {
+    ntpStarted=false;
+    if(wifiConfigured&&millis()-lastWifiAttempt>=15000){lastWifiAttempt=millis();WiFi.reconnect();}
+  } else if(!ntpStarted) beginNtpSync();
   if(!mqtt.connected()&&millis()-lastAttempt>=5000){lastAttempt=millis();ensureMqtt();}
   mqtt.loop();
   const bool wifiNow=WiFi.status()==WL_CONNECTED;
@@ -497,6 +566,8 @@ void loop() {
     previousDisplayWifi=wifiNow; previousDisplayMqtt=mqttNow;
     drawDashboard(); redrawAt=millis();
   }
+  static uint32_t clockCheckAt=0;
+  if(millis()-clockCheckAt>=1000){clockCheckAt=millis();applyScheduledBrightness();}
   if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
   delay(5);
 }
