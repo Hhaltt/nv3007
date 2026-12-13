@@ -386,7 +386,7 @@ static uint16_t parseTimeField(const String &value,uint16_t fallback) {
   return (uint16_t)(hour*60+minute);
 }
 static String formatTimeField(uint16_t value) {
-  char text[6]; snprintf(text,sizeof(text),"%02u:%02u",value/60,value%60); return String(text);
+  char text[6]; snprintf(text,sizeof(text),"%02d:%02d",(int)(value/60),(int)(value%60)); return String(text);
 }
 static void beginNtpSync() {
   if(WiFi.status()!=WL_CONNECTED) { ntpStarted=false; return; }
