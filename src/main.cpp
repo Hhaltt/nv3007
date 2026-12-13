@@ -45,30 +45,9 @@ static WiFiClient netClient;
 static PubSubClient mqtt(netClient);
 static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass[64] = "";
 static uint16_t mqttPort = 1883;
-static bool wifiConfigured = false, wifiPasswordConfigured = false, txPowerSet = false, haveReading = false;
-static char configuredSsid[64] = "";
-static const char *wifiStatusName(wl_status_t status) {
-  switch(status) {
-    case WL_IDLE_STATUS: return "IDLE";
-    case WL_NO_SSID_AVAIL: return "NO_SSID";
-    case WL_SCAN_COMPLETED: return "SCAN_DONE";
-    case WL_CONNECTED: return "CONNECTED";
-    case WL_CONNECT_FAILED: return "CONNECT_FAILED";
-    case WL_CONNECTION_LOST: return "CONNECTION_LOST";
-    case WL_DISCONNECTED: return "DISCONNECTED";
-    default: return "UNKNOWN";
-  }
-}
-static const char *mqttStateName(int state) {
-  switch(state) {
-    case 0: return "connected"; case -4: return "timeout";
-    case -3: return "connection lost"; case -2: return "connect failed";
-    case -1: return "disconnected"; case 1: return "bad protocol";
-    case 2: return "bad client id"; case 3: return "broker unavailable";
-    case 4: return "bad credentials"; case 5: return "unauthorized";
-    default: return "unknown";
-  }
-}
+static bool wifiConfigured = false, haveReading = false;
+static bool previousDisplayWifi = false, previousDisplayMqtt = false;
+static uint8_t displayBrightness = 180;
 
 // Fill these in to connect directly to Wi-Fi without using the setup AP.
 static constexpr char WIFI_SSID[] = "";
@@ -347,6 +326,14 @@ static void drawStationZone(int x, const char *heading,
                         data.absoluteHumidity, accent);
 }
 
+static void drawWifiIcon(int cx,int cy,uint16_t color) {
+  gfx.drawLine(cx-8,cy-3,cx-5,cy-6,color); gfx.drawLine(cx-5,cy-6,cx,cy-8,color);
+  gfx.drawLine(cx,cy-8,cx+5,cy-6,color); gfx.drawLine(cx+5,cy-6,cx+8,cy-3,color);
+  gfx.drawLine(cx-5,cy,cx-3,cy-2,color); gfx.drawLine(cx-3,cy-2,cx,cy-3,color);
+  gfx.drawLine(cx,cy-3,cx+3,cy-2,color); gfx.drawLine(cx+3,cy-2,cx+5,cy,color);
+  gfx.drawLine(cx-2,cy+2,cx,cy+1,color); gfx.drawLine(cx,cy+1,cx+2,cy+2,color);
+  gfx.fillCircle(cx,cy+5,1,color);
+}
 static void drawStationPressure() {
   gfx.fillRoundRect(8, 118, 412, 20, 7, PANEL);
   const TextMetrics label = measureText("PRESSURE", &FreeSans9pt7b);
@@ -364,6 +351,9 @@ static void drawStationPressure() {
   gfx.setCursor(groupLeft + label.width + GAP - value.xOffset, 133);
   gfx.print(dashboardData.pressure);
   gfx.setFont();
+  const uint16_t statusColor=(WiFi.status()==WL_CONNECTED)
+      ? (mqtt.connected()?0x07E0:0xFFE0) : 0xF800;
+  drawWifiIcon(405,128,statusColor);
 }
 
 static void drawDashboardReadings() {
@@ -385,15 +375,17 @@ static String htmlEscape(const String &s) {
   return o;
 }
 static void page() {
-  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}</style><main><h1>NV3007</h1><p>Налаштування Wi‑Fi та MQTT</p><form method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (залиште порожнім, щоб не змінювати)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><button>Зберегти і перезапустити</button></form><p class='hint'>Підтримуються поля temp, hum, press, abs_humidity_gm3, out_temp_c, out_humidity_pct та out_abs_humidity_gm3.</p></main></html>");
+  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}input[type=range]{padding:0}</style><main><h1>NV3007</h1><p>Налаштування Wi‑Fi та MQTT</p><form method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (залиште порожнім, щоб не змінювати)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><label>Яскравість підсвітки (20–255)</label><input name='brightness' type='range' min='20' max='255' value='180'><button>Зберегти і перезапустити</button></form><p class='hint'>Підтримуються поля temp, hum, press, abs_humidity_gm3, out_temp_c, out_humidity_pct та out_abs_humidity_gm3.</p></main></html>");
   prefs.begin("nv3007",true);
   String ssid=prefs.getString("ssid",""),host=prefs.getString("host",""),topic=prefs.getString("topic",""),user=prefs.getString("user","");
-  uint16_t port=prefs.getUShort("port",1883); prefs.end();
+  uint16_t port=prefs.getUShort("port",1883);
+  uint8_t brightness=prefs.getUChar("brightness",180); prefs.end();
   h.replace("name='ssid' required","name='ssid' value='"+htmlEscape(ssid)+"' required");
   h.replace("name='host' required","name='host' value='"+htmlEscape(host)+"' required");
   h.replace("name='topic' required","name='topic' value='"+htmlEscape(topic)+"' required");
   h.replace("name='user'","name='user' value='"+htmlEscape(user)+"'");
   h.replace("name='port' type='number' value='1883'","name='port' type='number' value='"+String(port)+"'");
+  h.replace("name='brightness' type='range' min='20' max='255' value='180'","name='brightness' type='range' min='20' max='255' value='"+String(brightness)+"'");
   web.send(200,"text/html; charset=utf-8",h);
 }
 static void saveSettings() {
@@ -404,6 +396,8 @@ static void saveSettings() {
   prefs.putString("user",web.arg("user"));
   if(web.arg("pass").length())prefs.putString("pass",web.arg("pass"));
   prefs.putUShort("port",(uint16_t)web.arg("port").toInt());
+  int brightness=constrain(web.arg("brightness").toInt(),20,255);
+  prefs.putUChar("brightness",(uint8_t)brightness);
   prefs.end();
   web.send(200,"text/html; charset=utf-8","<meta charset='utf-8'><p>Збережено. Перезапуск…</p>");
   delay(700); ESP.restart();
@@ -418,45 +412,31 @@ static void loadSettings() {
   String host=prefs.getString("host",""),topic=prefs.getString("topic","");
   String user=prefs.getString("user",""),pass=prefs.getString("pass","");
   String ssid=prefs.getString("ssid",""),wifi=prefs.getString("wifi","");
+  displayBrightness=prefs.getUChar("brightness",180);
   if(WIFI_SSID[0]) { ssid=WIFI_SSID; wifi=WIFI_PASSWORD; }
   mqttPort=prefs.getUShort("port",1883); prefs.end();
   strlcpy(mqttHost,host.c_str(),sizeof(mqttHost)); strlcpy(mqttTopic,topic.c_str(),sizeof(mqttTopic));
   strlcpy(mqttUser,user.c_str(),sizeof(mqttUser)); strlcpy(mqttPass,pass.c_str(),sizeof(mqttPass));
   wifiConfigured=!ssid.isEmpty();
-  wifiPasswordConfigured=wifi.length()>0;
-  strlcpy(configuredSsid,ssid.c_str(),sizeof(configuredSsid));
-  Serial.println("\n=== Network startup (station only; setup AP disabled) ===");
-  Serial.printf("Wi-Fi config source: %s\n",WIFI_SSID[0]?"hardcoded fields":"saved settings");
-  Serial.printf("SSID: %s | password configured: %s\n",ssid.length()?ssid.c_str():"(empty)",wifi.length()?"yes":"no");
   WiFi.mode(WIFI_STA);
-  txPowerSet=WiFi.setTxPower(WIFI_POWER_17dBm);
-  Serial.printf("Wi-Fi TX power set to 17 dBm: %s\n",txPowerSet?"OK":"FAILED");
+  WiFi.setAutoReconnect(true);
+  WiFi.setTxPower(WIFI_POWER_17dBm);
   if(wifiConfigured) {
-    Serial.printf("Calling WiFi.begin() for %s\n",ssid.c_str());
     WiFi.begin(ssid.c_str(),wifi.c_str());
-    uint32_t t=millis();
-    while(WiFi.status()!=WL_CONNECTED&&millis()-t<20000) {
-      delay(1000);
-      Serial.printf("Wi-Fi wait: %s (%d)\n",wifiStatusName(WiFi.status()),(int)WiFi.status());
-    }
-  } else {
-    Serial.println("Wi-Fi SSID is empty. Fill WIFI_SSID/WIFI_PASSWORD or set saved Wi-Fi settings.");
+    uint32_t started=millis();
+    while(WiFi.status()!=WL_CONNECTED && millis()-started<20000) delay(250);
   }
-  Serial.printf("Wi-Fi result: %s (%d)\n",wifiStatusName(WiFi.status()),(int)WiFi.status());
-  if(WiFi.status()==WL_CONNECTED) {
-    Serial.printf("Connected. IP: %s | RSSI: %d dBm\n",WiFi.localIP().toString().c_str(),WiFi.RSSI());
-    Serial.printf("Settings page: http://%s/\n",WiFi.localIP().toString().c_str());
-  } else {
-    Serial.println("Wi-Fi not connected; no AP will be started. Check SSID/password and 2.4 GHz Wi-Fi.");
-  }
-  Serial.printf("MQTT config: host=%s port=%u topic=%s user=%s\n",mqttHost[0]?mqttHost:"(empty)",mqttPort,mqttTopic[0]?mqttTopic:"(empty)",mqttUser[0]?"(set)":"(none)");
+  if(WiFi.status()==WL_CONNECTED)
+    Serial.printf("Wi-Fi connected: %s\n",WiFi.localIP().toString().c_str());
+  else
+    Serial.println("Wi-Fi not connected");
+  analogWrite(PIN_BL,displayBrightness);
   startWeb();
   mqtt.setServer(mqttHost,mqttPort);
 }
-static void mqttMessage(char *topic,uint8_t *payload,unsigned int length) {
-  Serial.printf("MQTT message received: topic=%s bytes=%u\n",topic,length);
+static void mqttMessage(char *,uint8_t *payload,unsigned int length) {
   JsonDocument doc;
-  if(deserializeJson(doc,payload,length)){Serial.println("MQTT: invalid JSON");return;}
+  if(deserializeJson(doc,payload,length)) return;
   JsonVariantConst v=doc.as<JsonVariantConst>();
   float temp=v["temp"].is<float>()?v["temp"].as<float>():v["temp_aht_c"].as<float>();
   float hum=v["hum"].is<float>()?v["hum"].as<float>():v["humidity_pct"].as<float>();
@@ -464,7 +444,7 @@ static void mqttMessage(char *topic,uint8_t *payload,unsigned int length) {
   float outTemp=v["out_temp"].is<float>()?v["out_temp"].as<float>():v["out_temp_c"].as<float>();
   float outHum=v["out_humidity_pct"].as<float>();
   float absHum=v["abs_humidity_gm3"].as<float>(),outAbs=v["out_abs_humidity_gm3"].as<float>();
-  if(!isfinite(temp)||!isfinite(hum)||!isfinite(press)){Serial.println("MQTT: required values missing");return;}
+  if(!isfinite(temp)||!isfinite(hum)||!isfinite(press)) return;
   snprintf(dashboardData.inside.temperature,sizeof(dashboardData.inside.temperature),"%.1f",temp);
   snprintf(dashboardData.inside.humidity,sizeof(dashboardData.inside.humidity),"%.0f%%",hum);
   snprintf(dashboardData.inside.absoluteHumidity,sizeof(dashboardData.inside.absoluteHumidity),"%.1f g/m3",absHum);
@@ -472,23 +452,19 @@ static void mqttMessage(char *topic,uint8_t *payload,unsigned int length) {
   snprintf(dashboardData.outside.humidity,sizeof(dashboardData.outside.humidity),"%.0f%%",outHum);
   snprintf(dashboardData.outside.absoluteHumidity,sizeof(dashboardData.outside.absoluteHumidity),"%.1f g/m3",outAbs);
   snprintf(dashboardData.pressure,sizeof(dashboardData.pressure),"%.1f mmHg",press);
-  haveReading=true;Serial.printf("MQTT update received (%u bytes)\n",length);
+  haveReading=true;
 }
 static void ensureMqtt() {
   if(WiFi.status()!=WL_CONNECTED||!mqttHost[0]||!mqttTopic[0]||mqtt.connected())return;
   String id="nv3007-"+String((uint32_t)ESP.getEfuseMac(),HEX);
-  Serial.printf("MQTT connect attempt to %s:%u ...\n",mqttHost,mqttPort);
-  bool ok=mqttUser[0]?mqtt.connect(id.c_str(),mqttUser,mqttPass):mqtt.connect(id.c_str());
-  if(ok) {
-    bool sub=mqtt.subscribe(mqttTopic);
-    Serial.printf("MQTT connected; subscribe %s: %s\n",mqttTopic,sub?"OK":"FAILED");
-  } else Serial.printf("MQTT connect failed: state=%d (%s)\n",mqtt.state(),mqttStateName(mqtt.state()));
+  if(mqttUser[0]) mqtt.connect(id.c_str(),mqttUser,mqttPass);
+  else mqtt.connect(id.c_str());
+  if(mqtt.connected()) mqtt.subscribe(mqttTopic);
 }
 
 void setup() {
   Serial.begin(115200);
   delay(1500); // Give native USB CDC time to enumerate before boot diagnostics.
-  Serial.println("\n=== NV3007 boot ===");
 
   pinMode(PIN_CS, OUTPUT);
   pinMode(PIN_DC, OUTPUT);
@@ -501,30 +477,26 @@ void setup() {
   SPI.begin(PIN_SCK, -1, PIN_MOSI, PIN_CS);
   lcdInit();
 
-  Serial.println("NV3007 weather dashboard");
   loadSettings();
-  bool mqttBufferReady=mqtt.setBufferSize(1024);
-  Serial.printf("MQTT receive buffer 1024 bytes: %s\n",mqttBufferReady?"OK":"FAILED");
+  mqtt.setBufferSize(1024);
   mqtt.setCallback(mqttMessage);
   drawDashboard();
-  Serial.println("Dashboard rendered");
 }
 
 void loop() {
   web.handleClient();
-  static uint32_t lastAttempt=0,lastWifiAttempt=0;
+  static uint32_t lastAttempt=0,lastWifiAttempt=0,redrawAt=0;
   if(WiFi.status()!=WL_CONNECTED&&wifiConfigured&&millis()-lastWifiAttempt>=15000) {
-    lastWifiAttempt=millis(); Serial.println("Retrying Wi-Fi connection"); WiFi.reconnect();
+    lastWifiAttempt=millis(); WiFi.reconnect();
   }
   if(!mqtt.connected()&&millis()-lastAttempt>=5000){lastAttempt=millis();ensureMqtt();}
   mqtt.loop();
-  static uint32_t redrawAt=0,diagAt=0;
-  if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
-  if(millis()-diagAt>=10000) {
-    diagAt=millis();
-    Serial.printf("[diag] SSID=%s source=%s password=%s TX=17dBm:%s Wi-Fi=%s(%d)",configuredSsid[0]?configuredSsid:"(empty)",WIFI_SSID[0]?"hardcoded":"saved",wifiPasswordConfigured?"set":"empty",txPowerSet?"OK":"FAILED",wifiStatusName(WiFi.status()),(int)WiFi.status());
-    if(WiFi.status()==WL_CONNECTED)Serial.printf(" ip=%s rssi=%d",WiFi.localIP().toString().c_str(),WiFi.RSSI());
-    Serial.printf(" MQTT=%s(%d) reading=%s heap=%u\n",mqtt.connected()?"connected":mqttStateName(mqtt.state()),mqtt.state(),haveReading?"yes":"no",(unsigned)ESP.getFreeHeap());
+  const bool wifiNow=WiFi.status()==WL_CONNECTED;
+  const bool mqttNow=wifiNow&&mqtt.connected();
+  if(wifiNow!=previousDisplayWifi||mqttNow!=previousDisplayMqtt) {
+    previousDisplayWifi=wifiNow; previousDisplayMqtt=mqttNow;
+    drawDashboard(); redrawAt=millis();
   }
+  if(haveReading&&millis()-redrawAt>=5000){drawDashboard();redrawAt=millis();}
   delay(5);
 }
