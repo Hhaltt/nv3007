@@ -53,6 +53,12 @@ static uint16_t nightStartMinute = 22 * 60, nightEndMinute = 7 * 60;
 static char ntpServer[96] = "pool.ntp.org";
 static char timezoneRule[96] = "EET-2EEST,M3.5.0/3,M10.5.0/4";
 static bool ntpStarted = false;
+static float pressureTrendBaseline = 0.0f;
+static time_t pressureTrendTimestamp = 0;
+static bool pressureTrendBaselineSet = false, pressureTrendReady = false;
+static int8_t pressureTrendDirection = 0;
+static constexpr uint32_t PRESSURE_TREND_WINDOW_SECONDS = 3 * 60 * 60;
+static constexpr float PRESSURE_TREND_STABLE_BAND_MMHG = 0.5f;
 
 // Fill these in to connect directly to Wi-Fi without using the setup AP.
 static constexpr char WIFI_SSID[] = "";
@@ -331,6 +337,18 @@ static void drawStationZone(int x, const char *heading,
                         data.absoluteHumidity, accent);
 }
 
+static void drawPressureTrend(int x,int y,uint16_t color,int8_t direction) {
+  if(direction>0) {
+    gfx.drawLine(x,y+6,x,y-6,color);
+    gfx.drawLine(x,y-6,x-4,y-2,color); gfx.drawLine(x,y-6,x+4,y-2,color);
+  } else if(direction<0) {
+    gfx.drawLine(x,y-6,x,y+6,color);
+    gfx.drawLine(x,y+6,x-4,y+2,color); gfx.drawLine(x,y+6,x+4,y+2,color);
+  } else {
+    gfx.drawLine(x-6,y,x+6,y,color);
+    gfx.drawLine(x+6,y,x+2,y-4,color); gfx.drawLine(x+6,y,x+2,y+4,color);
+  }
+}
 static void drawWifiIcon(int cx,int cy,uint16_t color) {
   gfx.drawLine(cx-8,cy-3,cx-5,cy-6,color); gfx.drawLine(cx-5,cy-6,cx,cy-8,color);
   gfx.drawLine(cx,cy-8,cx+5,cy-6,color); gfx.drawLine(cx+5,cy-6,cx+8,cy-3,color);
@@ -358,6 +376,7 @@ static void drawStationPressure() {
   gfx.setFont();
   const uint16_t statusColor=(WiFi.status()==WL_CONNECTED)
       ? (mqtt.connected()?0x07E0:0xFFE0) : 0xF800;
+  drawPressureTrend(groupLeft-12,128,pressureTrendReady?INK:MUTED,pressureTrendDirection);
   drawWifiIcon(405,128,statusColor);
 }
 
@@ -387,6 +406,36 @@ static uint16_t parseTimeField(const String &value,uint16_t fallback) {
 }
 static String formatTimeField(uint16_t value) {
   char text[6]; snprintf(text,sizeof(text),"%02d:%02d",(int)(value/60),(int)(value%60)); return String(text);
+}
+static void savePressureTrendState() {
+  prefs.begin("nv3007",false);
+  prefs.putFloat("trend_p",pressureTrendBaseline);
+  prefs.putULong64("trend_t",(uint64_t)pressureTrendTimestamp);
+  prefs.putBool("trend_b",pressureTrendBaselineSet);
+  prefs.putBool("trend_r",pressureTrendReady);
+  prefs.putInt("trend_d",pressureTrendDirection);
+  prefs.end();
+}
+static void updatePressureTrend(float pressure) {
+  const time_t now=time(nullptr);
+  if(now<1704067200) return; // Wait until NTP has supplied a valid clock.
+  if(!pressureTrendBaselineSet || now<pressureTrendTimestamp) {
+    pressureTrendBaseline=pressure;
+    pressureTrendTimestamp=now;
+    pressureTrendBaselineSet=true;
+    pressureTrendReady=false;
+    pressureTrendDirection=0;
+    savePressureTrendState();
+    return;
+  }
+  if((uint32_t)(now-pressureTrendTimestamp)<PRESSURE_TREND_WINDOW_SECONDS) return;
+  const float delta=pressure-pressureTrendBaseline;
+  pressureTrendDirection=delta>PRESSURE_TREND_STABLE_BAND_MMHG?1:
+                         delta< -PRESSURE_TREND_STABLE_BAND_MMHG?-1:0;
+  pressureTrendReady=true;
+  pressureTrendBaseline=pressure;
+  pressureTrendTimestamp=now;
+  savePressureTrendState();
 }
 static void beginNtpSync() {
   if(WiFi.status()!=WL_CONNECTED) { ntpStarted=false; return; }
@@ -477,6 +526,11 @@ static void loadSettings() {
   nightBrightness=prefs.getUChar("brightness_night",40);
   nightStartMinute=prefs.getUShort("night_start",22*60);
   nightEndMinute=prefs.getUShort("night_end",7*60);
+  pressureTrendBaseline=prefs.getFloat("trend_p",0.0f);
+  pressureTrendTimestamp=(time_t)prefs.getULong64("trend_t",0);
+  pressureTrendBaselineSet=prefs.getBool("trend_b",false);
+  pressureTrendReady=prefs.getBool("trend_r",false);
+  pressureTrendDirection=(int8_t)prefs.getInt("trend_d",0);
   strlcpy(ntpServer,ntp.c_str(),sizeof(ntpServer));
   strlcpy(timezoneRule,tz.c_str(),sizeof(timezoneRule));
   if(WIFI_SSID[0]) { ssid=WIFI_SSID; wifi=WIFI_PASSWORD; }
@@ -520,6 +574,7 @@ static void mqttMessage(char *,uint8_t *payload,unsigned int length) {
   snprintf(dashboardData.outside.humidity,sizeof(dashboardData.outside.humidity),"%.0f%%",outHum);
   snprintf(dashboardData.outside.absoluteHumidity,sizeof(dashboardData.outside.absoluteHumidity),"%.1f g/m3",outAbs);
   snprintf(dashboardData.pressure,sizeof(dashboardData.pressure),"%.1f mmHg",press);
+  updatePressureTrend(press);
   haveReading=true;
 }
 static void ensureMqtt() {
