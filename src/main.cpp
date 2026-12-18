@@ -570,9 +570,9 @@ static void loadSettings() {
   WiFi.setAutoReconnect(true);
   WiFi.setTxPower(WIFI_POWER_17dBm);
   if(wifiConfigured) {
+    // Start Wi-Fi asynchronously so web setup and display animation are not held
+    // behind a 20-second connection wait during boot.
     WiFi.begin(ssid.c_str(),wifi.c_str());
-    uint32_t started=millis();
-    while(WiFi.status()!=WL_CONNECTED && millis()-started<20000) delay(250);
   }
   if(WiFi.status()==WL_CONNECTED)
     Serial.printf("Wi-Fi connected: %s\n",WiFi.localIP().toString().c_str());
