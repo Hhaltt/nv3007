@@ -649,6 +649,8 @@ void setup() {
 
   loadSettings();
   mqtt.setBufferSize(1024);
+  mqtt.setKeepAlive(30);
+  mqtt.setSocketTimeout(2); // Limit waits for MQTT packets; the default is 15 seconds.
   mqtt.setCallback(mqttMessage);
   drawDashboard();
 }
