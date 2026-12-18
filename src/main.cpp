@@ -44,7 +44,7 @@ static Preferences prefs;
 static WebServer web(80);
 static WiFiClient netClient;
 static PubSubClient mqtt(netClient);
-static char mqttHost[128] = "", mqttTopic[128] = "", mqttUser[64] = "", mqttPass[64] = "";
+static char mqttHost[128] = "", mqttTopic[128] = "", mqttOutsideTopic[128] = "/sensoroutside", mqttUser[64] = "", mqttPass[64] = "";
 static uint16_t mqttPort = 1883;
 static bool wifiConfigured = false, haveReading = false;
 static bool previousDisplayWifi = false, previousDisplayMqtt = false;
@@ -485,9 +485,9 @@ static void applyScheduledBrightness() {
   }
 }
 static void page() {
-  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}input[type=range]{padding:0}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}</style><main><h1>NV3007</h1><p>Wi‑Fi, MQTT, час і підсвітка</p><form name='settings' method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (порожнє поле не змінює пароль)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік з JSON показниками</label><input name='topic' required placeholder='sensors/weather'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><label>NTP сервер</label><input name='ntp' value='pool.ntp.org'><label>Часовий пояс POSIX (правило літнього часу)</label><input name='tz' value='EET-2EEST,M3.5.0/3,M10.5.0/4'><label>Денна яскравість</label><input name='brightness_day' type='range' min='20' max='255' value='180' onchange='applyBrightness()'><label>Нічна яскравість</label><input name='brightness_night' type='range' min='20' max='255' value='40' onchange='applyBrightness()'><label>Початок нічного режиму</label><input name='night_start' type='time' value='22:00'><label>Кінець нічного режиму</label><input name='night_end' type='time' value='07:00'><button>Зберегти налаштування</button></form><p class='hint'>Яскравість застосовується одразу при відпусканні повзунка. Інші параметри застосуються після збереження та перезапуску.</p></main><script>function applyBrightness(){const f=document.forms.settings;fetch('/brightness?day='+f.brightness_day.value+'&night='+f.brightness_night.value)}</script></html>");
+  String h=F("<!doctype html><html lang='uk'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>NV3007 setup</title><style>body{font:16px system-ui;background:#101820;color:#eef;margin:0;padding:24px}main{max-width:520px;margin:auto;background:#1c2a35;padding:24px;border-radius:16px}label{display:block;margin:14px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #526575;background:#101820;color:#fff}input[type=range]{padding:0}button{margin-top:22px;padding:12px 20px;background:#20b8a6;border:0;border-radius:8px;font-weight:bold}.hint{color:#b7c5ce;font-size:14px}</style><main><h1>NV3007</h1><p>Wi‑Fi, MQTT, час і підсвітка</p><form name='settings' method='post' action='/save'><label>Wi‑Fi мережа</label><input name='ssid' required><label>Пароль Wi‑Fi (порожнє поле не змінює пароль)</label><input name='wifi' type='password'><label>MQTT сервер або IP</label><input name='host' required><label>Порт</label><input name='port' type='number' value='1883'><label>Топік кімнатного датчика</label><input name='topic' required placeholder='/room/tempsensor'><label>Топік вуличного датчика</label><input name='outside_topic' required value='/sensoroutside'><label>MQTT користувач</label><input name='user'><label>MQTT пароль (порожнє поле не змінює пароль)</label><input name='pass' type='password'><label>NTP сервер</label><input name='ntp' value='pool.ntp.org'><label>Часовий пояс POSIX (правило літнього часу)</label><input name='tz' value='EET-2EEST,M3.5.0/3,M10.5.0/4'><label>Денна яскравість</label><input name='brightness_day' type='range' min='20' max='255' value='180' onchange='applyBrightness()'><label>Нічна яскравість</label><input name='brightness_night' type='range' min='20' max='255' value='40' onchange='applyBrightness()'><label>Початок нічного режиму</label><input name='night_start' type='time' value='22:00'><label>Кінець нічного режиму</label><input name='night_end' type='time' value='07:00'><button>Зберегти налаштування</button></form><p class='hint'>Яскравість застосовується одразу при відпусканні повзунка. Інші параметри застосуються після збереження та перезапуску.</p></main><script>function applyBrightness(){const f=document.forms.settings;fetch('/brightness?day='+f.brightness_day.value+'&night='+f.brightness_night.value)}</script></html>");
   prefs.begin("nv3007",true);
-  String ssid=prefs.getString("ssid",""),host=prefs.getString("host",""),topic=prefs.getString("topic",""),user=prefs.getString("user","");
+  String ssid=prefs.getString("ssid",""),host=prefs.getString("host",""),topic=prefs.getString("topic",""),outsideTopic=prefs.getString("outside_topic","/sensoroutside"),user=prefs.getString("user","");
   uint16_t port=prefs.getUShort("port",1883);
   uint8_t day=prefs.getUChar("brightness_day",180),night=prefs.getUChar("brightness_night",40);
   uint16_t start=prefs.getUShort("night_start",22*60),end=prefs.getUShort("night_end",7*60);
@@ -496,6 +496,7 @@ static void page() {
   h.replace("name='ssid' required","name='ssid' value='"+htmlEscape(ssid)+"' required");
   h.replace("name='host' required","name='host' value='"+htmlEscape(host)+"' required");
   h.replace("name='topic' required","name='topic' value='"+htmlEscape(topic)+"' required");
+  h.replace("name='outside_topic' required value='/sensoroutside'","name='outside_topic' value='"+htmlEscape(outsideTopic)+"' required");
   h.replace("name='user'","name='user' value='"+htmlEscape(user)+"'");
   h.replace("name='port' type='number' value='1883'","name='port' type='number' value='"+String(port)+"'");
   h.replace("name='ntp' value='pool.ntp.org'","name='ntp' value='"+htmlEscape(ntp)+"'");
@@ -511,6 +512,7 @@ static void saveSettings() {
   prefs.putString("ssid",web.arg("ssid"));
   if(web.arg("wifi").length())prefs.putString("wifi",web.arg("wifi"));
   prefs.putString("host",web.arg("host")); prefs.putString("topic",web.arg("topic"));
+  prefs.putString("outside_topic",web.arg("outside_topic"));
   prefs.putString("user",web.arg("user"));
   if(web.arg("pass").length())prefs.putString("pass",web.arg("pass"));
   prefs.putUShort("port",(uint16_t)web.arg("port").toInt());
@@ -543,6 +545,7 @@ static void startWeb() {
 static void loadSettings() {
   prefs.begin("nv3007",true);
   String host=prefs.getString("host",""),topic=prefs.getString("topic","");
+  String outsideTopic=prefs.getString("outside_topic","/sensoroutside");
   String user=prefs.getString("user",""),pass=prefs.getString("pass","");
   String ntp=prefs.getString("ntp","pool.ntp.org"),tz=prefs.getString("tz","EET-2EEST,M3.5.0/3,M10.5.0/4");
   String ssid=prefs.getString("ssid",""),wifi=prefs.getString("wifi","");
@@ -560,6 +563,7 @@ static void loadSettings() {
   if(WIFI_SSID[0]) { ssid=WIFI_SSID; wifi=WIFI_PASSWORD; }
   mqttPort=prefs.getUShort("port",1883); prefs.end();
   strlcpy(mqttHost,host.c_str(),sizeof(mqttHost)); strlcpy(mqttTopic,topic.c_str(),sizeof(mqttTopic));
+  strlcpy(mqttOutsideTopic,outsideTopic.c_str(),sizeof(mqttOutsideTopic));
   strlcpy(mqttUser,user.c_str(),sizeof(mqttUser)); strlcpy(mqttPass,pass.c_str(),sizeof(mqttPass));
   wifiConfigured=!ssid.isEmpty();
   WiFi.mode(WIFI_STA);
@@ -580,33 +584,52 @@ static void loadSettings() {
   startWeb();
   mqtt.setServer(mqttHost,mqttPort);
 }
-static void mqttMessage(char *,uint8_t *payload,unsigned int length) {
+static float readNumber(JsonVariantConst obj,const char *key,const char *fallbackKey=nullptr) {
+  if(obj[key].is<float>()) return obj[key].as<float>();
+  if(fallbackKey && obj[fallbackKey].is<float>()) return obj[fallbackKey].as<float>();
+  return NAN;
+}
+static float calculateAbsoluteHumidity(float temperatureC,float humidityPct) {
+  if(!isfinite(temperatureC)||!isfinite(humidityPct)||temperatureC<=-243.0f)return NAN;
+  const float vaporPressure=6.112f*expf((17.67f*temperatureC)/(temperatureC+243.5f))*(humidityPct/100.0f);
+  return 216.7f*vaporPressure/(temperatureC+273.15f);
+}
+static void mqttMessage(char *topic,uint8_t *payload,unsigned int length) {
   JsonDocument doc;
   if(deserializeJson(doc,payload,length)) return;
   JsonVariantConst v=doc.as<JsonVariantConst>();
-  float temp=v["temp"].is<float>()?v["temp"].as<float>():v["temp_aht_c"].as<float>();
-  float hum=v["hum"].is<float>()?v["hum"].as<float>():v["humidity_pct"].as<float>();
-  float press=v["press"].is<float>()?v["press"].as<float>():v["pressure_mmhg"].as<float>();
-  float outTemp=v["out_temp"].is<float>()?v["out_temp"].as<float>():v["out_temp_c"].as<float>();
-  float outHum=v["out_humidity_pct"].as<float>();
-  float absHum=v["abs_humidity_gm3"].as<float>(),outAbs=v["out_abs_humidity_gm3"].as<float>();
-  if(!isfinite(temp)||!isfinite(hum)||!isfinite(press)) return;
-  snprintf(dashboardData.inside.temperature,sizeof(dashboardData.inside.temperature),"%.1f",temp);
-  snprintf(dashboardData.inside.humidity,sizeof(dashboardData.inside.humidity),"%.0f%%",hum);
-  snprintf(dashboardData.inside.absoluteHumidity,sizeof(dashboardData.inside.absoluteHumidity),"%.1f g/m3",absHum);
-  snprintf(dashboardData.outside.temperature,sizeof(dashboardData.outside.temperature),"%.1f",outTemp);
-  snprintf(dashboardData.outside.humidity,sizeof(dashboardData.outside.humidity),"%.0f%%",outHum);
-  snprintf(dashboardData.outside.absoluteHumidity,sizeof(dashboardData.outside.absoluteHumidity),"%.1f g/m3",outAbs);
-  snprintf(dashboardData.pressure,sizeof(dashboardData.pressure),"%.1f mmHg",press);
-  updatePressureTrend(press);
-  haveReading=true;
+  if(strcmp(topic,mqttTopic)==0) {
+    const float temp=readNumber(v,"temp","temp_aht_c");
+    const float hum=readNumber(v,"hum","humidity_pct");
+    const float press=readNumber(v,"press","pressure_mmhg");
+    if(!isfinite(temp)||!isfinite(hum)||!isfinite(press)) return;
+    float absHum=readNumber(v,"abs_humidity_gm3");
+    if(!isfinite(absHum)) absHum=calculateAbsoluteHumidity(temp,hum);
+    snprintf(dashboardData.inside.temperature,sizeof(dashboardData.inside.temperature),"%.1f",temp);
+    snprintf(dashboardData.inside.humidity,sizeof(dashboardData.inside.humidity),"%.0f%%",hum);
+    snprintf(dashboardData.inside.absoluteHumidity,sizeof(dashboardData.inside.absoluteHumidity),"%.1f g/m3",absHum);
+    snprintf(dashboardData.pressure,sizeof(dashboardData.pressure),"%.1f mmHg",press);
+    updatePressureTrend(press);
+    haveReading=true;
+  } else if(strcmp(topic,mqttOutsideTopic)==0) {
+    const float temp=readNumber(v,"temp","out_temp_c");
+    const float hum=readNumber(v,"hum","out_humidity_pct");
+    if(!isfinite(temp)||!isfinite(hum)) return;
+    float absHum=calculateAbsoluteHumidity(temp,hum);
+    snprintf(dashboardData.outside.temperature,sizeof(dashboardData.outside.temperature),"%.1f",temp);
+    snprintf(dashboardData.outside.humidity,sizeof(dashboardData.outside.humidity),"%.0f%%",hum);
+    snprintf(dashboardData.outside.absoluteHumidity,sizeof(dashboardData.outside.absoluteHumidity),"%.1f g/m3",absHum);
+    haveReading=true;
+  }
 }
 static void ensureMqtt() {
   if(WiFi.status()!=WL_CONNECTED||!mqttHost[0]||!mqttTopic[0]||mqtt.connected())return;
   String id="nv3007-"+String((uint32_t)ESP.getEfuseMac(),HEX);
-  if(mqttUser[0]) mqtt.connect(id.c_str(),mqttUser,mqttPass);
-  else mqtt.connect(id.c_str());
-  if(mqtt.connected()) mqtt.subscribe(mqttTopic);
+  bool connected=mqttUser[0]?mqtt.connect(id.c_str(),mqttUser,mqttPass):mqtt.connect(id.c_str());
+  if(connected) {
+    mqtt.subscribe(mqttTopic);
+    if(mqttOutsideTopic[0]&&strcmp(mqttOutsideTopic,mqttTopic)!=0) mqtt.subscribe(mqttOutsideTopic);
+  }
 }
 
 void setup() {
@@ -632,13 +655,22 @@ void setup() {
 
 void loop() {
   web.handleClient();
-  static uint32_t lastAttempt=0,lastWifiAttempt=0,redrawAt=0;
+  static uint32_t nextMqttAttempt=0,lastWifiAttempt=0,redrawAt=0;
+  static uint32_t mqttRetryDelay=3000;
   static uint8_t previousWifiFrame=255;
   if(WiFi.status()!=WL_CONNECTED) {
     ntpStarted=false;
     if(wifiConfigured&&millis()-lastWifiAttempt>=15000){lastWifiAttempt=millis();WiFi.reconnect();}
   } else if(!ntpStarted) beginNtpSync();
-  if(!mqtt.connected()&&millis()-lastAttempt>=5000){lastAttempt=millis();ensureMqtt();}
+  if(mqtt.connected()) mqttRetryDelay=3000;
+  else if((int32_t)(millis()-nextMqttAttempt)>=0) {
+    ensureMqtt();
+    if(mqtt.connected()) {mqttRetryDelay=3000;nextMqttAttempt=millis()+1000;}
+    else {
+      nextMqttAttempt=millis()+mqttRetryDelay;
+      mqttRetryDelay=mqttRetryDelay<15000?mqttRetryDelay*2:30000;
+    }
+  }
   mqtt.loop();
   const bool wifiNow=WiFi.status()==WL_CONNECTED;
   const bool mqttNow=wifiNow&&mqtt.connected();
